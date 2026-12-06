@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { Sidebar, AdminTab } from './components/Sidebar';
 import { LoginPage } from './pages/LoginPage';
@@ -19,7 +19,6 @@ export default function App() {
   });
   const [checkingAuth, setCheckingAuth] = useState(true);
 
-  // Sync dark theme
   useEffect(() => {
     if (isDark) {
       document.documentElement.setAttribute('data-theme', 'dark');
@@ -30,7 +29,6 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Check initial token
   useEffect(() => {
     const token = getAuthToken();
     if (!token) {
@@ -99,26 +97,24 @@ export default function App() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg)' }}>
-      <Header
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        isDark={isDark}
-        onToggleTheme={handleToggleTheme}
-      />
-
-      <div style={{ display: 'flex', flex: 1 }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 50, backgroundColor: 'var(--bg)' }}>
+        <Header
+          currentUser={currentUser}
+          onLogout={handleLogout}
+          isDark={isDark}
+          onToggleTheme={handleToggleTheme}
+        />
         <Sidebar currentTab={currentTab} onSelectTab={(tab) => setCurrentTab(tab)} />
+      </div>
 
-        <main style={{ flex: 1, padding: '28px 36px', maxWidth: '1400px' }}>
+      <main style={{ flex: 1, width: '100%', maxWidth: '1180px', margin: '0 auto', padding: '14px 16px 48px' }}>
           {currentTab === 'home' && <HomePage onNavigateTab={(tab) => setCurrentTab(tab)} />}
           {currentTab === 'reports' && <ReportsPage />}
           {currentTab === 'map' && <MapPage />}
           {currentTab === 'clients' && <ClientsPage />}
           {currentTab === 'officers' && <OfficersPage />}
           {currentTab === 'import' && <ImportPage />}
-        </main>
-      </div>
+      </main>
     </div>
   );
 }
-

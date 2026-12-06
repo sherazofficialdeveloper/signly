@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Home, FileText, Map, Building2, Users, Database } from 'lucide-react';
 
 export type AdminTab = 'home' | 'reports' | 'map' | 'clients' | 'officers' | 'import';
@@ -10,58 +10,58 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => {
   const navItems: { tab: AdminTab; label: string; icon: React.ReactNode }[] = [
-    { tab: 'home', label: 'Dashboard', icon: <Home size={18} /> },
-    { tab: 'reports', label: 'Reports', icon: <FileText size={18} /> },
-    { tab: 'map', label: 'Map & Areas', icon: <Map size={18} /> },
-    { tab: 'clients', label: 'Clients', icon: <Building2 size={18} /> },
-    { tab: 'officers', label: 'Officers', icon: <Users size={18} /> },
-    { tab: 'import', label: 'Import & Demo', icon: <Database size={18} /> }
+    { tab: 'home', label: 'Home', icon: <Home size={16} /> },
+    { tab: 'reports', label: 'Reports', icon: <FileText size={16} /> },
+    { tab: 'map', label: 'Map & areas', icon: <Map size={16} /> },
+    { tab: 'clients', label: 'Clients & streets', icon: <Building2 size={16} /> },
+    { tab: 'officers', label: 'Officers', icon: <Users size={16} /> },
+    { tab: 'import', label: 'Import', icon: <Database size={16} /> }
   ];
 
   return (
-    <aside
+    <nav
+      aria-label="People Leaders sections"
+      role="tablist"
+      className="admin-nav"
       style={{
-        width: '230px',
-        backgroundColor: 'var(--card)',
-        borderRight: '1px solid var(--line)',
-        minHeight: 'calc(100vh - 65px)',
-        padding: '20px 12px',
+        maxWidth: '1180px',
+        width: '100%',
+        margin: '0 auto',
+        padding: '10px 14px',
         display: 'flex',
-        flexDirection: 'column',
-        gap: '4px'
+        gap: '8px',
+        overflowX: 'auto',
+        borderBottom: '1px solid var(--line)'
       }}
     >
-      <div style={{ padding: '0 12px 12px 12px', fontSize: '11px', textTransform: 'uppercase', color: 'var(--mute)', fontWeight: 600, letterSpacing: '0.05em' }}>
-        Administration
-      </div>
-
       {navItems.map((item) => {
         const isActive = currentTab === item.tab;
         return (
           <button
             key={item.tab}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
             onClick={() => onSelectTab(item.tab)}
+            className={`btn ${isActive ? '' : 'btn-secondary'}`}
             style={{
-              display: 'flex',
+              whiteSpace: 'nowrap',
+              minHeight: '44px',
+              borderRadius: '12px',
+              padding: '0 16px',
+              fontSize: '15px',
+              fontWeight: 600,
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: '12px',
-              padding: '10px 14px',
-              borderRadius: 'var(--radius-sm)',
-              border: 'none',
-              backgroundColor: isActive ? 'var(--clay-light)' : 'transparent',
-              color: isActive ? 'var(--clay)' : 'var(--ink)',
-              fontWeight: isActive ? 600 : 400,
-              fontSize: '14px',
-              textAlign: 'left',
-              width: '100%'
+              gap: '8px',
+              flexShrink: 0
             }}
           >
-            <span style={{ color: isActive ? 'var(--clay)' : 'var(--mute)' }}>{item.icon}</span>
+            {item.icon}
             <span>{item.label}</span>
           </button>
         );
       })}
-    </aside>
+    </nav>
   );
 };
-

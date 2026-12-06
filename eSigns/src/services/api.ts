@@ -220,9 +220,35 @@ export const ApiService = {
     return null;
   },
 
+  async revokeReportQr(
+    ref: string,
+    revokeOnly = true
+  ): Promise<{ success: boolean; qrToken?: string; qrTokenRevoked?: boolean; message?: string }> {
+    try {
+      const res = await fetchWithTimeout(
+        `${ENV.API_BASE_URL}/reports/${encodeURIComponent(ref)}/qr-revoke`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ revokeOnly }),
+        }
+      );
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return {
+          success: true,
+          qrToken: json.data?.qrToken,
+          qrTokenRevoked: json.data?.qrTokenRevoked,
+        };
+      }
+      return { success: false, message: json?.message || 'Failed to update QR access' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Network error' };
+    }
+  },
+
   async saveReport(
     report: SignReport
-  ): Promise<{ success: boolean; fromServer: boolean }> {
   ): Promise<{ success: boolean; fromServer: boolean; data?: SignReport }> {
     // Always store locally first so data is never lost
     await StorageService.upsertLocalReport(report);
@@ -235,7 +261,6 @@ export const ApiService = {
       });
 
       if (res.ok) {
-        return { success: true, fromServer: true };
         const json = await res.json().catch(() => null);
         const serverReport = json?.data as SignReport | undefined;
         if (serverReport) {
@@ -253,7 +278,6 @@ export const ApiService = {
   async updateReport(
     ref: string,
     report: SignReport
-  ): Promise<{ success: boolean; fromServer: boolean }> {
   ): Promise<{ success: boolean; fromServer: boolean; data?: SignReport }> {
     await StorageService.upsertLocalReport(report);
 
@@ -268,7 +292,6 @@ export const ApiService = {
       );
 
       if (res.ok) {
-        return { success: true, fromServer: true };
         const json = await res.json().catch(() => null);
         const serverReport = json?.data as SignReport | undefined;
         if (serverReport) {

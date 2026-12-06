@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { ThemeColors } from '../constants/theme';
 import { CloseIcon } from './Icons';
+import { CloseButton } from './CloseButton';
 
 interface CalendarModalProps {
   visible: boolean;
@@ -90,6 +91,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     setViewYear(y);
   };
 
+  if (!visible) return null;
+
   return (
     <Modal
       visible={visible}
@@ -105,9 +108,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
         >
           <View style={[styles.header, { borderBottomColor: theme.line }]}>
             <Text style={[styles.title, { color: theme.ink }]}>{title}</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close calendar">
-              <CloseIcon size={18} color={theme.mute} />
-            </TouchableOpacity>
+            <CloseButton variant="icon" onPress={onClose} theme={theme} />
           </View>
 
           <View style={styles.monthBar}>

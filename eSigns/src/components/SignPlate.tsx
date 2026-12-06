@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import Svg, { Rect, Circle, Line, Text as SvgText } from 'react-native-svg';
+import Svg, { Rect, Circle, Line, G, Path, Text as SvgText } from 'react-native-svg';
 import { Condition } from '../types';
 
 interface SignPlateProps {
@@ -30,14 +30,80 @@ export const getTimeText = (c: Condition): string => {
   return c.time || '';
 };
 
+export const parseSignPlateRule = (r: string) => {
+  const trimmed = r.trim();
+  const isRed = /No Stopping|No Parking|Loading|Bus|Taxi|Speed|Give Way|Permit/.test(trimmed);
+  const isBlue = /Disabled/.test(trimmed);
+  const col = isRed ? '#C8102E' : isBlue ? '#0057B8' : '#00693E';
+  const isMeter = /\bMeter$/i.test(trimmed);
+  const isTicketSuffix = /\bTicket$/i.test(trimmed) && !/^Ticket$/i.test(trimmed);
+  const sub = isMeter ? 'METER' : isTicketSuffix ? 'TICKET' : '';
+  const base = trimmed.replace(/\s+(Meter|Ticket)$/i, '').trim();
+  return { col, isRed, isBlue, sub, base };
+};
+
+export interface ArrowPrimitives {
+  lines: Array<{ x1: number; y1: number; x2: number; y2: number }>;
+  heads: Array<{ d: string }>;
+  fallbackText?: string;
+}
+
+/**
+ * Computes geometric SVG arrow primitives matching the updated HTML AR(a, col) specification.
+ */
+export const getArrowPrimitives = (arrow: string): ArrowPrimitives | null => {
+  if (!arrow || arrow === 'no') return null;
+  const y = 158;
+  const headPath = (x: number, s: number) => `M${x} ${y}L${x - s * 15} ${y - 11}L${x - s * 15} ${y + 11}Z`;
+  const one = (x1: number, x2: number) => {
+    const s = x2 > x1 ? 1 : -1;
+    return {
+      line: { x1, y1: y, x2: x2 - s * 13, y2: y },
+      head: { d: headPath(x2, s) },
+    };
+  };
+
+  if (arrow === '←') {
+    const a = one(81, 39);
+    return { lines: [a.line], heads: [a.head] };
+  }
+  if (arrow === '→') {
+    const a = one(39, 81);
+    return { lines: [a.line], heads: [a.head] };
+  }
+  if (arrow === '→ ←') {
+    const l = one(12, 54);
+    const r = one(108, 66);
+    return { lines: [l.line, r.line], heads: [l.head, r.head] };
+  }
+  if (arrow === '← →' || arrow === '↔') {
+    return {
+      lines: [{ x1: 33, y1: y, x2: 87, y2: y }],
+      heads: [{ d: headPath(18, -1) }, { d: headPath(102, 1) }],
+    };
+  }
+  return { lines: [], heads: [], fallbackText: arrow };
+};
+
+export const renderArrowSvgString = (arrow: string, col: string, escHtml: (s: any) => string): string => {
+  const prim = getArrowPrimitives(arrow);
+  if (!prim) return '';
+  if (prim.fallbackText) {
+    return `<text x="60" y="168" font-size="32" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="${col}">${escHtml(prim.fallbackText)}</text>`;
+  }
+  const lines = prim.lines
+    .map(l => `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="${col}" stroke-width="6"/>`)
+    .join('');
+  const heads = prim.heads.map(h => `<path d="${h.d}" fill="${col}"/>`).join('');
+  return `${lines}${heads}`;
+};
+
 export const SignPlate: React.FC<SignPlateProps> = ({ condition, scale = 1 }) => {
   const r = getRuleText(condition);
   const arrow = condition.arrow || '';
 
-  // Determine Victorian AS 1742.11 standard color
-  const isRed = /No Stopping|No Parking|Loading|Bus|Taxi|Speed|Give Way/.test(r);
-  const isBlue = /Disabled/.test(r);
-  const col = isRed ? '#C8102E' : isBlue ? '#0057B8' : '#00693E';
+  // Determine Victorian AS 1742.11 standard color and optional sub-label
+  const { col, isBlue, sub, base } = parseSignPlateRule(r);
 
   const width = 100 * scale;
   const height = 150 * scale;
@@ -73,10 +139,7 @@ export const SignPlate: React.FC<SignPlateProps> = ({ condition, scale = 1 }) =>
     );
   }
 
-  const isMeter = /Meter/.test(r);
-  const sub = isMeter ? 'METER' : '';
-  const base = r.replace(/ (Meter)$/, '');
-  const words = base.split(' ');
+  const words = base.split(/\s+/);
 
   const nsx = r === 'No Stopping';
   const isCircleSign = r === 'No Parking' || nsx;
@@ -116,7 +179,60 @@ export const SignPlate: React.FC<SignPlateProps> = ({ condition, scale = 1 }) =>
         />
 
         {/* Graphical Circle for No Parking / No Stopping */}
-        {isCircleSign ? (
+        {isBlue ? (
+          <>
+            <G transform="translate(38,10)">
+              <Rect width="44" height="44" rx="5" fill="#0057B8" />
+              <Circle cx="17" cy="8" r="3.4" fill="#FFFFFF" />
+              <Path
+                d="M17 14V25H28L32 35H37"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M17 19H26"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M24.1 20.9A10 10 0 1 0 25.2 33.7"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </G>
+            <SvgText
+              x="60"
+              y="70"
+              textAnchor="middle"
+              fontFamily="Arial"
+              fontWeight="bold"
+              fontSize="11"
+              fill={col}
+            >
+              DISABLED
+            </SvgText>
+            <SvgText
+              x="60"
+              y="84"
+              textAnchor="middle"
+              fontFamily="Arial"
+              fontWeight="bold"
+              fontSize="11"
+              fill={col}
+            >
+              PARKING
+            </SvgText>
+          </>
+        ) : isCircleSign ? (
           <>
             <Circle
               cx="60"
@@ -227,20 +343,44 @@ export const SignPlate: React.FC<SignPlateProps> = ({ condition, scale = 1 }) =>
           </SvgText>
         ) : null}
 
-        {/* Directional Arrow */}
-        {arrow ? (
-          <SvgText
-            x="60"
-            y="168"
-            textAnchor="middle"
-            fontFamily="Arial"
-            fontWeight="bold"
-            fontSize="32"
-            fill={col}
-          >
-            {arrow}
-          </SvgText>
-        ) : null}
+        {/* Directional Arrow (Geometric SVG matching HTML AR()) */}
+        {(() => {
+          const prim = getArrowPrimitives(arrow);
+          if (!prim) return null;
+          if (prim.fallbackText) {
+            return (
+              <SvgText
+                x="60"
+                y="168"
+                textAnchor="middle"
+                fontFamily="Arial"
+                fontWeight="bold"
+                fontSize="32"
+                fill={col}
+              >
+                {prim.fallbackText}
+              </SvgText>
+            );
+          }
+          return (
+            <>
+              {prim.lines.map((l, idx) => (
+                <Line
+                  key={`al-${idx}`}
+                  x1={l.x1}
+                  y1={l.y1}
+                  x2={l.x2}
+                  y2={l.y2}
+                  stroke={col}
+                  strokeWidth="6"
+                />
+              ))}
+              {prim.heads.map((h, idx) => (
+                <Path key={`ah-${idx}`} d={h.d} fill={col} />
+              ))}
+            </>
+          );
+        })()}
       </Svg>
     </View>
   );
@@ -248,7 +388,6 @@ export const SignPlate: React.FC<SignPlateProps> = ({ condition, scale = 1 }) =>
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginRight: 10,
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',

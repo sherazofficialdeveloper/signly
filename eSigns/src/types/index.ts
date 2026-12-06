@@ -30,6 +30,7 @@ export interface SignReport {
   from: string;
   to: string;
   side: string;
+  paymentAreaNo?: string;
   address: string;
   gps?: string;
   notes: string;

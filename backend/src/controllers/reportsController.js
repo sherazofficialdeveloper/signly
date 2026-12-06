@@ -148,7 +148,12 @@ const getReports = async (req, res, next) => {
       limit = 100
     } = req.query;
 
-    const filter = {};
+    const filter = { isDemo: { $ne: true } };
+
+    // Field Officers only see their own submitted reports
+    if (req.user && req.user.role === ROLES.OFFICER) {
+      filter['officer.userId'] = req.user._id;
+    }
 
     // Date range
     if (fromDate || toDate) {
@@ -255,7 +260,6 @@ const getReports = async (req, res, next) => {
 const getReportByRef = async (req, res, next) => {
   try {
     const { ref } = req.params;
-    const report = await Report.findOne({ ref }).lean();
     let report = await Report.findOne({ ref }).lean();
 
     if (!report) {
@@ -326,7 +330,6 @@ const createReport = async (req, res, next) => {
     const { qrToken: _ignoreToken, qrTokenRevoked: _ignoreRevoked, qrTokenRevokedAt: _ignoreRevAt, ...safePayload } = payload;
 
     const reportData = {
-      ...payload,
       ...safePayload,
       code,
       signCode: code,
@@ -399,7 +402,6 @@ const updateReport = async (req, res, next) => {
       payload.areaCode = await findAreaForReport({ ...existing.toObject(), ...payload });
     }
 
-    payload.updated = new Date();
     const { qrToken: _ignoreToken, qrTokenRevoked: _ignoreRevoked, qrTokenRevokedAt: _ignoreRevAt, ...safePayload } = payload;
     safePayload.updated = new Date();
     if (!existing.qrToken) {
@@ -412,17 +414,12 @@ const updateReport = async (req, res, next) => {
         ref,
         req.user ? req.user._id : null
       );
-      payload.photos = processedPhotos;
-      if (photoKeys.length > 0) payload.photoKeys = photoKeys;
-      if (attachmentIds.length > 0) payload.attachments = attachmentIds;
-      payload.photoCount = processedPhotos.length;
       safePayload.photos = processedPhotos;
       if (photoKeys.length > 0) safePayload.photoKeys = photoKeys;
       if (attachmentIds.length > 0) safePayload.attachments = attachmentIds;
       safePayload.photoCount = processedPhotos.length;
     }
 
-    const updated = await Report.findOneAndUpdate({ ref }, payload, {
     const updated = await Report.findOneAndUpdate({ ref }, safePayload, {
       new: true,
       runValidators: true
@@ -483,12 +480,21 @@ const deleteReport = async (req, res, next) => {
 const exportCsv = async (req, res, next) => {
   try {
     const { fromDate, toDate, suburb, condition, client, officer, areaCode, search } = req.query;
-    const filter = {};
+    const filter = { isDemo: { $ne: true } };
+
+    // Field Officers only see their own submitted reports
+    if (req.user && req.user.role === ROLES.OFFICER) {
+      filter['officer.userId'] = req.user._id;
+    }
 
     if (fromDate || toDate) {
       filter.submitted = {};
       if (fromDate) filter.submitted.$gte = new Date(fromDate);
-      if (toDate) filter.submitted.$lte = new Date(toDate);
+      if (toDate) {
+        const to = new Date(toDate);
+        to.setHours(23, 59, 59, 999);
+        filter.submitted.$lte = to;
+      }
     }
     if (suburb && suburb !== 'All suburbs') filter.suburb = new RegExp(`^${suburb}$`, 'i');
     if (client && client !== 'All clients') filter.client = client;
@@ -507,18 +513,22 @@ const exportCsv = async (req, res, next) => {
 
     const headers = [
       'Date',
-      'Ref',
-      'Code',
-      'Officer',
-      'Officer no',
+      'Reference',
+      'QR Code No',
+      'Payment Area No',
+      'Officer Name',
+      'Officer No',
       'Client',
       'Suburb',
       'Street',
+      'Address',
       'From',
       'To',
       'Side',
-      'Area',
+      'Updated',
       'GPS',
+      'Notes',
+      'Photos',
       'Signs'
     ];
 
@@ -532,26 +542,41 @@ const exportCsv = async (req, res, next) => {
       const date = (r.submitted || r.created ? new Date(r.submitted || r.created) : new Date())
         .toISOString()
         .slice(0, 10);
+      const updated = r.updated ? new Date(r.updated).toISOString().slice(0, 10) : '';
       const officerName = (r.officer && r.officer.name) || 'Unassigned';
       const officerNo = (r.officer && r.officer.no) || '';
       const signsSummary = (r.signs || [])
-        .map((s) => (s.conds || []).map((c) => c.rule).join('; '))
-        .join(' | ');
+        .map((s) =>
+          (s.conds || [])
+            .map((c) => {
+              const rule = c.rule === 'Custom' ? c.custom || 'Custom' : c.rule === 'Speed Limit' ? `Speed Limit ${c.speed || '60'}` : c.rule;
+              const arrow = c.arrow && c.arrow !== 'no' ? ` ${c.arrow}` : '';
+              const day = c.day === 'Select days' ? (c.days || []).join(', ') : c.day === 'Custom' ? c.dayText || 'Custom' : c.day || '';
+              const time = c.time === 'Custom' ? `${c.start || ''}-${c.end || ''}` : c.time === 'Custom text' ? c.timeText || '' : c.time || '';
+              return `${s.type}: ${[rule + arrow, day, time].filter(Boolean).join(' | ')}`;
+            })
+            .join('; ')
+        )
+        .join(' || ');
 
       return [
         escapeCsv(date),
         escapeCsv(r.ref),
         escapeCsv(r.code || r.signCode),
+        escapeCsv(r.paymentAreaNo || r.areaCode || ''),
         escapeCsv(officerName),
         escapeCsv(officerNo),
         escapeCsv(r.client),
         escapeCsv(r.suburb),
         escapeCsv(r.street),
+        escapeCsv(r.address || ''),
         escapeCsv(r.from || ''),
         escapeCsv(r.to || ''),
         escapeCsv(r.side || ''),
-        escapeCsv(r.areaCode || ''),
+        escapeCsv(updated),
         escapeCsv(r.gps || ''),
+        escapeCsv(r.notes || ''),
+        escapeCsv(r.photoCount || (r.photos ? r.photos.length : 0)),
         escapeCsv(signsSummary)
       ].join(',');
     });
@@ -574,17 +599,28 @@ const exportCsv = async (req, res, next) => {
 // @access  Admin / Authenticated
 const getDashboardStats = async (req, res, next) => {
   try {
+    const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    const recentFilter = {
+      isDemo: { $ne: true },
+      $or: [
+        { submitted: { $gte: sixtyDaysAgo } },
+        { submitted: { $exists: false }, created: { $gte: sixtyDaysAgo } }
+      ]
+    };
+
     const [totalReports, uniqueSuburbs, totalAreas, activeOfficers, reports] = await Promise.all([
-      Report.countDocuments(),
-      Report.distinct('suburb'),
+      Report.countDocuments(recentFilter),
+      Report.distinct('suburb', recentFilter),
       Area.countDocuments(),
       User.countDocuments({ role: ROLES.OFFICER, isActive: true }),
-      Report.find({}, 'suburb officer created submitted').lean()
+      Report.find(recentFilter, 'suburb officer created submitted signs').lean()
     ]);
 
     // Suburb breakdown
+    // Suburb, Officer, and Restriction breakdowns
     const suburbCounts = {};
     const officerCounts = {};
+    const restrictionCounts = {};
 
     reports.forEach((r) => {
       if (r.suburb) {
@@ -592,6 +628,22 @@ const getDashboardStats = async (req, res, next) => {
       }
       const offName = (r.officer && r.officer.name) || 'Unassigned';
       officerCounts[offName] = (officerCounts[offName] || 0) + 1;
+
+      if (Array.isArray(r.signs)) {
+        r.signs.forEach((s) => {
+          if (s && Array.isArray(s.conds)) {
+            s.conds.forEach((c) => {
+              if (!c || !c.rule) return;
+              const ruleName = c.rule === 'Custom'
+                ? (c.custom || 'Custom')
+                : c.rule === 'Speed Limit'
+                  ? `Speed Limit ${c.speed || '60'}`
+                  : c.rule;
+              restrictionCounts[ruleName] = (restrictionCounts[ruleName] || 0) + 1;
+            });
+          }
+        });
+      }
     });
 
     const suburbBreakdown = Object.entries(suburbCounts)
@@ -600,6 +652,11 @@ const getDashboardStats = async (req, res, next) => {
       .slice(0, 12);
 
     const officerBreakdown = Object.entries(officerCounts)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12);
+
+    const restrictionBreakdown = Object.entries(restrictionCounts)
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 12);
@@ -614,7 +671,8 @@ const getDashboardStats = async (req, res, next) => {
       },
       breakdowns: {
         bySuburb: suburbBreakdown,
-        byOfficer: officerBreakdown
+
+        byRestriction: restrictionBreakdown
       }
     });
   } catch (err) {
@@ -820,16 +878,18 @@ const revokeQrToken = async (req, res, next) => {
       report.qrTokenRevoked = true;
       report.qrTokenRevokedAt = new Date();
     } else {
-      report.qrToken = crypto.randomBytes(24).toString('base64url');
+      if (!report.qrToken) {
+        report.qrToken = crypto.randomBytes(24).toString('base64url');
+        report.qrTokenCreatedAt = new Date();
+      }
       report.qrTokenRevoked = false;
       report.qrTokenRevokedAt = null;
-      report.qrTokenCreatedAt = new Date();
     }
     await report.save();
 
     res.json({
       success: true,
-      message: revokeOnly ? 'QR access token revoked' : 'QR access token rotated',
+      message: revokeOnly ? 'QR access token revoked' : 'QR access token re-issued',
       data: {
         ref: report.ref,
         qrToken: report.qrToken,

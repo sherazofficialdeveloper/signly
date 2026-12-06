@@ -32,6 +32,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
 
+  const SAVED_CREDS_KEY = '@isign_admin_saved_creds';
+  const [savedCreds, setSavedCreds] = useState<Array<{ username: string; password: string }>>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_CREDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [rememberMe, setRememberMe] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const filteredCreds = savedCreds.filter(
+    (c) => !username.trim() || c.username.toLowerCase().includes(username.trim().toLowerCase())
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -59,11 +76,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       if (!username.trim().includes('@')) {
         throw new Error('Please sign in using your People Leader email address');
       }
-
-      const res = await Api.login(username.trim(), password);
+      const trimmedUsername = username.trim();
+      const res = await Api.login(trimmedUsername, password);
 
       if (res.user.role !== 'leader') {
         throw new Error('Access denied. Only People Leader accounts can sign in to this portal.');
+      }
+
+      if (rememberMe) {
+        const updated = [
+          { username: trimmedUsername, password },
+          ...savedCreds.filter((c) => c.username.toLowerCase() !== trimmedUsername.toLowerCase())
+        ].slice(0, 5);
+        setSavedCreds(updated);
+        try {
+          localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify(updated));
+        } catch {}
       }
 
       setAuthToken(res.token);
@@ -185,12 +213,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       <div style={{ textAlign: 'center', marginBottom: '28px' }}>
         <svg width="84" height="84" viewBox="0 0 1254 1254" aria-label="i-Sign" style={{ borderRadius: '16px', marginBottom: '12px' }}>
-          <rect width="1254" height="1254" rx="236" fill="#DE6D4A" />
-          <g fill="#F9F8F2">
+          <rect width="1254" height="1254" rx="236" fill="#D97757" />
+          <g fill="#F5F4ED">
             <ellipse cx="626" cy="506.5" rx="346" ry="337.5" />
             <path d="M577 820H676V1035C676 1062 654 1084 626.5 1084S577 1062 577 1035Z" />
           </g>
-          <path fill="#CF5D39" d="M630 284C735 284 802 332 816 365C819 372 820 378 820 385C820 409 800 428 775 428C759 428 746 421 737 410C716 383 680 365 630 365C572 365 529 388 529 420C529 447 555 457 600 464L694 480C783 496 834 529 834 598C834 677 747 739 632 739C537 739 466 700 438 650C432 640 429 632 429 623C429 599 449 579 473 579C492 579 508 589 516 605C533 638 576 660 632 660C692 660 736 635 736 605C736 580 713 570 668 563L575 547C486 531 432 494 432 426C432 346 516 284 630 284Z" />
+          <path fill="#C15F3C" d="M630 284C735 284 802 332 816 365C819 372 820 378 820 385C820 409 800 428 775 428C759 428 746 421 737 410C716 383 680 365 630 365C572 365 529 388 529 420C529 447 555 457 600 464L694 480C783 496 834 529 834 598C834 677 747 739 632 739C537 739 466 700 438 650C432 640 429 632 429 623C429 599 449 579 473 579C492 579 508 589 516 605C533 638 576 660 632 660C692 660 736 635 736 605C736 580 713 570 668 563L575 547C486 531 432 494 432 426C432 346 516 284 630 284Z" />
         </svg>
 
         <h1 style={{ fontSize: '40px', marginBottom: '4px', fontWeight: 400 }}>
@@ -371,14 +399,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 500 }}>
                 Confirm New Password
               </label>
-              <input
-                type="password"
-                value={confirmNewPassword}
-                onChange={(e) => setConfirmNewPassword(e.target.value)}
-                placeholder="Confirm password"
-                required
-                style={{ width: '100%' }}
-              />
               <div style={{ position: 'relative' }}>
                 <input
                   type={showConfirmNewPassword ? 'text' : 'password'}
@@ -434,20 +454,81 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
         {forgotView === 'none' && (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div>
+            <div style={{ position: 'relative' }}>
               <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 500 }}>
                 Email
               </label>
               <input
                 type="email"
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onFocus={() => {
+                  if (rememberMe) setShowSuggestions(true);
+                }}
+                onBlur={() => {
+                  setTimeout(() => setShowSuggestions(false), 150);
+                }}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  if (rememberMe) setShowSuggestions(true);
+                }}
                 placeholder="Enter people leader email"
                 autoCapitalize="none"
-                autoComplete="email"
+                autoComplete={rememberMe ? 'email' : 'off'}
                 required
                 style={{ width: '100%' }}
               />
+              {rememberMe && showSuggestions && filteredCreds.length > 0 && (
+                <div
+                  role="listbox"
+                  aria-label="Saved People Leader accounts"
+                  style={{
+                    position: 'absolute',
+                    top: '100%',
+                    left: 0,
+                    right: 0,
+                    marginTop: '4px',
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 'var(--radius-sm)',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+                    zIndex: 20,
+                    overflow: 'hidden'
+                  }}
+                >
+                  {filteredCreds.map((c, idx) => (
+                    <button
+                      key={c.username}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setUsername(c.username);
+                        setPassword(c.password);
+                        setShowSuggestions(false);
+                      }}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        padding: '10px 12px',
+                        background: 'transparent',
+                        border: 'none',
+                        borderBottom: idx < filteredCreds.length - 1 ? '1px solid var(--line)' : 'none',
+                        color: 'var(--ink)',
+                        fontSize: '13px',
+                        textAlign: 'left',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {c.username}
+                      </span>
+                      <span style={{ fontSize: '11px', color: 'var(--mute)', flexShrink: 0 }}>••••••</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
@@ -486,6 +567,32 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </button>
               </div>
             </div>
+
+            {!isFirstSetup && (
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13px',
+                  color: 'var(--ink)',
+                  cursor: 'pointer',
+                  userSelect: 'none'
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setRememberMe(next);
+                    if (!next) setShowSuggestions(false);
+                  }}
+                  style={{ width: '16px', height: '16px', accentColor: 'var(--clay)', cursor: 'pointer' }}
+                />
+                <span>Remember me (suggest email &amp; password)</span>
+              </label>
+            )}
 
             {isFirstSetup && (
               <div>

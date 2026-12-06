@@ -9,9 +9,11 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
 } from 'react-native';
 import { CustomPickerModal } from '../components/CustomPickerModal';
 import { CalendarModal } from '../components/CalendarModal';
+import { MobileHeader } from '../components/MobileHeader';
 import {
   ArrowLeftIcon,
   PlusIcon,
@@ -56,6 +58,7 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
   const [suburb, setSuburb] = useState('');
   const [condition, setCondition] = useState('');
   const [calendarTarget, setCalendarTarget] = useState<'from' | 'to' | null>(null);
+  const [openingRef, setOpeningRef] = useState<string | null>(null);
 
   // Picker config
   const [pickerConfig, setPickerConfig] = useState<{
@@ -143,45 +146,32 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.bg }]}
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Top Header */}
-      <View style={[styles.top, { borderBottomColor: theme.line }]}>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onBack}
-          accessibilityLabel="Back"
-        >
-          <ArrowLeftIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: theme.ink }]} numberOfLines={1}>
-          Submitted Reports
-        </Text>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onStartNewReport}
-          accessibilityLabel="New report"
-        >
-          <PlusIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onSignOut}
-          accessibilityLabel="Sign out"
-        >
-          <LogoutIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onToggleTheme}
-          accessibilityLabel="Toggle theme"
-        >
-          <ThemeIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-      </View>
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
+      <MobileHeader
+        sticky
+        theme={theme}
+        left="back"
+        onBack={onBack}
+        title="Submitted Reports"
+        rightExtra={
+          <TouchableOpacity
+            style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
+            onPress={onStartNewReport}
+            accessibilityRole="button"
+            accessibilityLabel="New report"
+          >
+            <PlusIcon size={20} color={theme.ink} />
+          </TouchableOpacity>
+        }
+        onSignOut={onSignOut}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
 
       {/* Filters Card */}
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
@@ -223,7 +213,11 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
         <Text style={[styles.label, { color: theme.mute }]}>Suburb</Text>
         <TouchableOpacity
           style={[styles.pickerBtn, { backgroundColor: theme.bg, borderColor: theme.line }]}
-          onPress={() => openPicker('Suburb', suburbOptions, suburb, setSuburb)}
+          onPress={() =>
+            openPicker('Suburb', suburbOptions, suburb || 'All suburbs', val =>
+              setSuburb(val === 'All suburbs' ? '' : val)
+            )
+          }
         >
           <Text
             numberOfLines={1}
@@ -238,7 +232,11 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
         <Text style={[styles.label, { color: theme.mute }]}>Sign condition</Text>
         <TouchableOpacity
           style={[styles.pickerBtn, { backgroundColor: theme.bg, borderColor: theme.line }]}
-          onPress={() => openPicker('Sign condition', conditionOptions, condition, setCondition)}
+          onPress={() =>
+            openPicker('Sign condition', conditionOptions, condition || 'All conditions', val =>
+              setCondition(val === 'All conditions' ? '' : val)
+            )
+          }
         >
           <Text
             numberOfLines={1}
@@ -347,16 +345,28 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
 
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.actionBtnOutline, { borderColor: theme.line, flexDirection: 'row', gap: 6 }]}
-                  onPress={() => onOpenPdf(r)}
+                  disabled={openingRef === r.ref}
+                  onPress={() => {
+                    setOpeningRef(r.ref);
+                    setTimeout(() => {
+                      onOpenPdf(r);
+                      setOpeningRef(null);
+                    }, 20);
+                  }}
                 >
                   <PdfIcon size={15} color={theme.ink} />
                   <Text style={[styles.actionBtnText, { color: theme.ink }]}>PDF</Text>
+                  <Text style={[styles.actionBtnText, { color: theme.ink }]}>
+                    {openingRef === r.ref ? 'Opening…' : 'PDF'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
           );
         })
       )}
+
+      </ScrollView>
 
       {/* Picker Modal */}
       <CustomPickerModal
@@ -381,7 +391,7 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
         }}
         onClose={() => setCalendarTarget(null)}
       />
-    </ScrollView>
+    </View>
   );
 };
 
@@ -406,7 +416,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   title: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 17,
     fontWeight: 'bold',
     flex: 1,
@@ -515,7 +525,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   signCodeLarge: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 20,
     fontWeight: 'bold',
     marginVertical: 2,

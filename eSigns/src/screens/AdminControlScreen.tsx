@@ -8,9 +8,10 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
-import { Logo } from '../components/Logo';
-import { LogoutIcon, ThemeIcon, EyeIcon, EyeOffIcon } from '../components/Icons';
+import { MobileHeader } from '../components/MobileHeader';
+import { EyeIcon, EyeOffIcon } from '../components/Icons';
 import { ThemeColors } from '../constants/theme';
 import { ApiService } from '../services/api';
 import { StaffUser } from '../types';
@@ -145,26 +146,19 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       {/* Sticky Header */}
-      <View style={[styles.hd, { borderBottomColor: theme.line, backgroundColor: theme.bg }]}>
-        <Logo size={36} />
-        <Text style={[styles.hdTitle, { color: theme.ink }]} numberOfLines={1}>
-          i-<Text style={{ color: theme.clay }}>Sign</Text> Admin Control
-        </Text>
-        <TouchableOpacity
-          style={[styles.ib, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onSignOut}
-          accessibilityLabel="Sign out"
-        >
-          <LogoutIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ib, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onToggleTheme}
-          accessibilityLabel="Theme"
-        >
-          <ThemeIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-      </View>
+      <MobileHeader
+        theme={theme}
+        sticky
+        left="logo"
+        logoSize={36}
+        title={
+          <>
+            i-<Text style={{ color: theme.clay }}>Sign</Text> Admin Control
+          </>
+        }
+        onSignOut={onSignOut}
+        onToggleTheme={onToggleTheme}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {/* Create Account Card */}
@@ -335,7 +329,7 @@ const styles = StyleSheet.create({
   },
   hdTitle: {
     flex: 1,
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 20,
     fontWeight: '400',
   },
@@ -362,7 +356,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   cardTitle: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 18,
     fontWeight: '700',
   },

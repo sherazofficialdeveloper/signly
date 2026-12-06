@@ -17,7 +17,7 @@ let officerUserId = '';
 
 describe('Signly Backend End-to-End Test Suite (Native Runner)', () => {
   before(async () => {
-    mongoServer = await MongoMemoryServer.create();
+    mongoServer = await MongoMemoryServer.create({ instance: { launchTimeout: 30000 } });
     const uri = mongoServer.getUri();
     await mongoose.connect(uri);
   });

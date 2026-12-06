@@ -13,7 +13,8 @@ import {
   Modal,
 } from 'react-native';
 import { Logo } from '../components/Logo';
-import { ThemeIcon, CloseIcon, EyeIcon, EyeOffIcon } from '../components/Icons';
+import { ThemeIcon, EyeIcon, EyeOffIcon } from '../components/Icons';
+import { CloseButton } from '../components/CloseButton';
 import { ThemeColors } from '../constants/theme';
 import { ApiService } from '../services/api';
 import { UserSession } from '../types';
@@ -509,9 +510,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   ? 'Verify OTP code'
                   : 'Set new password'}
               </Text>
-              <TouchableOpacity onPress={() => setForgotVisible(false)} accessibilityLabel="Close">
-                <CloseIcon size={20} color={theme.mute} />
-              </TouchableOpacity>
+              <CloseButton variant="icon" onPress={() => setForgotVisible(false)} theme={theme} />
             </View>
 
             {forgotStep === 'request' && (
@@ -694,10 +693,9 @@ const styles = StyleSheet.create({
     paddingTop: 32,
   },
   brand: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 48,
     marginTop: 16,
-    letterSpacing: -0.5,
     fontWeight: '400',
   },
   brandAccent: {
@@ -889,7 +887,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   modalTitle: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 20,
     fontWeight: '700',
   },

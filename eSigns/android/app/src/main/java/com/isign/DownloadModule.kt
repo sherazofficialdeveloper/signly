@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -17,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.app.NotificationCompat
@@ -92,16 +96,128 @@ class DownloadModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
     val safeName = if (filename.endsWith(".pdf", ignoreCase = true)) filename else "$filename.pdf"
 
     Handler(Looper.getMainLooper()).post {
+      var attachedContainer: ViewGroup? = null
+      var webViewRef: WebView? = null
       try {
+        WebView.enableSlowWholeDocumentDraw()
         val webView = WebView(activity)
+        webViewRef = webView
         webView.settings.javaScriptEnabled = false
+        webView.settings.useWideViewPort = false
+        webView.visibility = View.INVISIBLE
+
         val pageWidth = 595
         val pageHeight = 842
+        attachedContainer = activity.window?.decorView as? ViewGroup
+        attachedContainer?.addView(webView, ViewGroup.LayoutParams(pageWidth, pageHeight))
         webView.layout(0, 0, pageWidth, pageHeight)
+
+        var handled = false
+        val mainHandler = Handler(Looper.getMainLooper())
+
+        fun writePdfAndNotify(pdfDoc: PdfDocument) {
+          val context = reactApplicationContext
+          val fileUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+              put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+              put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+              put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+              put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+              ?: throw IllegalStateException("Could not create PDF download entry")
+            resolver.openOutputStream(uri)?.use { out ->
+              pdfDoc.writeTo(out)
+              out.flush()
+            } ?: throw IllegalStateException("Could not open PDF output stream")
+
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            uri
+          } else {
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dir.exists()) dir.mkdirs()
+            val outFile = File(dir, safeName)
+            FileOutputStream(outFile).use { out ->
+              pdfDoc.writeTo(out)
+              out.flush()
+            }
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+          }
+          pdfDoc.close()
+          postDownloadNotification(context, safeName, fileUri, "application/pdf", "PDF Downloaded")
+          val res = Arguments.createMap().apply {
+            putString("uri", fileUri.toString())
+            putString("filename", safeName)
+          }
+          promise.resolve(res)
+        }
+
+        val fallbackRunnable = Runnable {
+          if (handled) return@Runnable
+          handled = true
+          try {
+            val pdfDoc = PdfDocument()
+            val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+            val page = pdfDoc.startPage(pageInfo)
+            val canvas: Canvas = page.canvas
+            canvas.drawColor(Color.WHITE)
+
+            val headerPaint = Paint().apply { color = Color.parseColor("#D97757") }
+            canvas.drawRect(0f, 0f, pageWidth.toFloat(), 54f, headerPaint)
+
+            val titlePaint = Paint().apply {
+              color = Color.WHITE
+              textSize = 18f
+              isFakeBoldText = true
+              isAntiAlias = true
+            }
+            canvas.drawText("i-Sign Report", 24f, 34f, titlePaint)
+
+            val bodyPaint = Paint().apply {
+              color = Color.parseColor("#141413")
+              textSize = 11f
+              isAntiAlias = true
+            }
+            val plain = htmlContent
+              .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), "")
+              .replace(Regex("<svg[^>]*>[\\s\\S]*?</svg>", RegexOption.IGNORE_CASE), "")
+              .replace(Regex("<(div|p|br|li|h[1-6]|tr)[^>]*>", RegexOption.IGNORE_CASE), "\n")
+              .replace(Regex("<[^>]+>"), "")
+              .replace("&amp;", "&")
+              .replace("&lt;", "<")
+              .replace("&gt;", ">")
+              .replace("&quot;", "\"")
+            var y = 80f
+            for (rawLine in plain.split("\n")) {
+              val line = rawLine.trim()
+              if (line.isEmpty()) continue
+              if (y > pageHeight - 30f) break
+              canvas.drawText(line.take(90), 24f, y, bodyPaint)
+              y += 16f
+            }
+
+            pdfDoc.finishPage(page)
+            writePdfAndNotify(pdfDoc)
+          } catch (e: Exception) {
+            promise.reject("PDF_DOWNLOAD_ERROR", e.message ?: "Failed to save PDF", e)
+          } finally {
+            try {
+              attachedContainer?.removeView(webView)
+              webView.destroy()
+            } catch (_: Exception) {}
+          }
+        }
+        mainHandler.postDelayed(fallbackRunnable, 2000)
 
         webView.webViewClient = object : WebViewClient() {
           override fun onPageFinished(view: WebView?, url: String?) {
-            Handler(Looper.getMainLooper()).postDelayed({
+            if (handled) return
+            handled = true
+            mainHandler.removeCallbacks(fallbackRunnable)
+            mainHandler.postDelayed({
               try {
                 val widthSpec = View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY)
                 val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -114,55 +230,38 @@ class DownloadModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
                 val page = pdfDoc.startPage(pageInfo)
                 webView.draw(page.canvas)
                 pdfDoc.finishPage(page)
-
-                val context = reactApplicationContext
-                val fileUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                  val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    put(MediaStore.Downloads.IS_PENDING, 1)
-                  }
-                  val resolver = context.contentResolver
-                  val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IllegalStateException("Could not create PDF download entry")
-                  resolver.openOutputStream(uri)?.use { out ->
-                    pdfDoc.writeTo(out)
-                    out.flush()
-                  } ?: throw IllegalStateException("Could not open PDF output stream")
-
-                  values.clear()
-                  values.put(MediaStore.Downloads.IS_PENDING, 0)
-                  resolver.update(uri, values, null, null)
-                  uri
-                } else {
-                  val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                  if (!dir.exists()) dir.mkdirs()
-                  val outFile = File(dir, safeName)
-                  FileOutputStream(outFile).use { out ->
-                    pdfDoc.writeTo(out)
-                    out.flush()
-                  }
-                  FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+                val totalPages = maxOf(1, kotlin.math.ceil(measuredHeight / pageHeight.toDouble()).toInt())
+                for (pageIdx in 0 until totalPages) {
+                  val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIdx + 1).create()
+                  val page = pdfDoc.startPage(pageInfo)
+                  page.canvas.save()
+                  page.canvas.translate(0f, -pageIdx * pageHeight.toFloat())
+                  webView.draw(page.canvas)
+                  page.canvas.restore()
+                  pdfDoc.finishPage(page)
                 }
 
-                pdfDoc.close()
-                postDownloadNotification(context, safeName, fileUri, "application/pdf", "PDF Downloaded")
-
-                val res = Arguments.createMap().apply {
-                  putString("uri", fileUri.toString())
-                  putString("filename", safeName)
-                }
-                promise.resolve(res)
+                writePdfAndNotify(pdfDoc)
               } catch (e: Exception) {
                 promise.reject("PDF_DOWNLOAD_ERROR", e.message ?: "Failed to save PDF", e)
+              } finally {
+                try {
+                  attachedContainer?.removeView(webView)
+                  webView.destroy()
+                } catch (_: Exception) {}
               }
-            }, 300)
+            }, 350)
           }
         }
 
         webView.loadDataWithBaseURL(null, htmlContent, "text/html", "UTF-8", null)
       } catch (e: Exception) {
+        try {
+          if (webViewRef != null) {
+            attachedContainer?.removeView(webViewRef)
+            webViewRef.destroy()
+          }
+        } catch (_: Exception) {}
         promise.reject("PDF_WEBVIEW_ERROR", e.message ?: "Failed to render PDF", e)
       }
     }
@@ -237,4 +336,3 @@ class DownloadModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
     manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
   }
 }
-

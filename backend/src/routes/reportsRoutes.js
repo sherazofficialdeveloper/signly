@@ -37,7 +37,13 @@ router.delete('/demo/remove', authenticate, requireRole(ROLES.ADMIN, ROLES.LEADE
 router.post('/batch/import', authenticate, requireRole(ROLES.ADMIN, ROLES.LEADER), importReports);
 
 // Standard Report CRUD
-router.get('/', validate(filterReportsQuerySchema), getReports);
+router.get('/', validate(filterReportsQuerySchema), (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authenticate(req, res, () => getReports(req, res, next));
+  }
+  return getReports(req, res, next);
+});
 router.get('/:ref', getReportByRef);
 
 // Create report: allows both authenticated officers and field officers offline sync

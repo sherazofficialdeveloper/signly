@@ -133,6 +133,7 @@ export const Api = {
       breakdowns: {
         bySuburb: { name: string; count: number }[];
         byOfficer: { name: string; count: number }[];
+        byRestriction?: { name: string; count: number }[];
       };
     }>('/reports/dashboard/stats');
   },
@@ -147,6 +148,22 @@ export const Api = {
       }
     });
     return `${API_BASE}/reports/export/csv?${qs.toString()}`;
+  },
+
+  getReportQrUrl(report: { qrToken?: string }) {
+    const origin = API_BASE.replace(/\/api\/?$/, '');
+    return report.qrToken ? `${origin}/r/${report.qrToken}` : '';
+  },
+
+  async revokeReportQr(ref: string, revokeOnly = true) {
+    return request<{
+      success: boolean;
+      message: string;
+      data: { ref: string; qrToken: string; qrTokenRevoked: boolean };
+    }>(`/reports/${encodeURIComponent(ref)}/qr-revoke`, {
+      method: 'POST',
+      body: JSON.stringify({ revokeOnly })
+    });
   },
 
   async importReports(items: any[], officer?: { name: string; no: string }) {

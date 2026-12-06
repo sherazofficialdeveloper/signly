@@ -9,6 +9,8 @@ import {
   StyleSheet,
   Share,
   Alert,
+  Image,
+  Linking,
   NativeModules,
   PermissionsAndroid,
   Platform,
@@ -16,10 +18,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import qrcode from 'qrcode-generator';
 import { QRCodeView } from '../components/QRCodeView';
-import { SignPlate, getRuleText, getDayText, getTimeText } from '../components/SignPlate';
+import { SignPlate, getRuleText, getDayText, getTimeText, parseSignPlateRule, renderArrowSvgString } from '../components/SignPlate';
 import { CloseIcon, PdfIcon } from '../components/Icons';
+import { CloseButton } from '../components/CloseButton';
+import { ImageViewerModal } from '../components/ImageViewerModal';
 import { ThemeColors } from '../constants/theme';
-import { SignReport } from '../types';
+import { SignReport, Condition } from '../types';
 import { ApiService } from '../services/api';
 
 interface PdfViewerModalProps {
@@ -31,39 +35,13 @@ interface PdfViewerModalProps {
     filters: any;
   } | null;
   onClose: () => void;
+  onReportUpdated?: (updated: SignReport) => void;
 }
 
 const escHtml = (s: any) =>
   String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c));
 
 export function buildQrPayload(r: SignReport): string {
-  const date = (r.submitted || r.created || '').slice(0, 10);
-  const lines = [
-    'i-Sign Report',
-    `Ref: ${r.ref}`,
-    `Code: ${r.signCode || r.code || ''}`,
-    date ? `Date: ${date}` : '',
-    r.client ? `Client: ${r.client}` : '',
-    `Location: ${r.street || ''}${r.suburb ? `, ${r.suburb}` : ''}${r.side ? ` (${r.side})` : ''}`,
-    r.from || r.to ? `Between: ${r.from || '-'} and ${r.to || '-'}` : '',
-    r.address ? `Address: ${r.address}` : '',
-    r.gps ? `GPS: ${r.gps}` : '',
-    r.officer ? `Officer: ${r.officer.name}${r.officer.no ? ` #${r.officer.no}` : ''}` : '',
-    r.notes?.trim() ? `Notes: ${r.notes.trim().slice(0, 150)}` : '',
-  ].filter(Boolean);
-
-  const signLines = (r.signs || []).flatMap((s, idx) =>
-    (s.conds || []).map(c => {
-      const parts = [
-        `${getRuleText(c)}${c.arrow ? ` ${c.arrow}` : ''}`,
-        getDayText(c),
-        getTimeText(c),
-      ].filter(Boolean);
-      return `Sign ${idx + 1}${s.type ? ` (${s.type})` : ''}: ${parts.join(' | ')}`;
-    })
-  );
-
-  return [...lines, ...signLines].join('\n');
   return ApiService.getReportQrUrl(r);
 }
 
@@ -88,24 +66,84 @@ function makeQrSvg(payload: string, size = 180): string {
   }
 }
 
+function makeSignPlateSvg(c: Condition, width = 76, height = 114): string {
+  const r = getRuleText(c);
+  if (!r) return '';
+  const { col, sub, base } = parseSignPlateRule(r);
+  const words = base.split(/\s+/);
+  const T = (y: number, fs: number, text: string) =>
+    `<text x="60" y="${y}" font-size="${fs}" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="${col}">${escHtml(text)}</text>`;
+
+  const wrap = (text: string, maxLen: number) => {
+    const out: string[] = [];
+    let cur = '';
+    text.split(' ').forEach(w => {
+      if ((cur + ' ' + w).trim().length > maxLen && cur) {
+        out.push(cur);
+        cur = w;
+      } else {
+        cur = (cur + ' ' + w).trim();
+      }
+    });
+    if (cur) out.push(cur);
+    return out;
+  };
+
+  let body = '';
+  const isNoStop = r === 'No Stopping';
+  if (/Disabled/.test(r)) {
+    body = `<g transform="translate(38,10)"><rect width="44" height="44" rx="5" fill="#0057B8"/><g fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="8" r="3.4" fill="#fff" stroke="none"/><path d="M17 14V25H28L32 35H37"/><path d="M17 19H26"/><path d="M24.1 20.9A10 10 0 1 0 25.2 33.7"/></g></g>` + T(70, 11, 'DISABLED') + T(84, 11, 'PARKING');
+  } else if (r === 'No Parking' || isNoStop) {
+    body = `<circle cx="60" cy="49" r="30" fill="#fff" stroke="#C8102E" stroke-width="6"/><text x="60" y="63" font-size="40" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="#000">${isNoStop ? 'S' : 'P'}</text><line x1="39" y1="28" x2="81" y2="70" stroke="#C8102E" stroke-width="5"/>`;
+  } else if (words.length === 1) {
+    const fs = base.length > 8 ? 16 : base.length > 4 ? 24 : 38;
+    body = T(58, fs, base.toUpperCase());
+  } else {
+    const lines = wrap(base.toUpperCase(), 9).slice(0, 5);
+    const fs = lines.length > 3 ? 13 : lines.length > 2 ? 15 : 20;
+    body = lines.map((line, i) => T(30 + i * (fs + 4), fs, line)).join('');
+  }
+
+  const d = getDayText(c).toUpperCase();
+  const t = getTimeText(c).toUpperCase();
+  const arrow = renderArrowSvgString(c.arrow, col, escHtml);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 120 180">
+    <rect x="3" y="3" width="114" height="174" rx="8" fill="#fff" stroke="${col}" stroke-width="5"/>
+    ${body}
+    ${sub ? T(82, 14, sub) : ''}
+    <line x1="16" x2="104" y1="92" y2="92" stroke="${col}" stroke-width="2"/>
+    ${t ? T(112, t.length > 11 ? 11 : 13, t) : ''}
+    ${d ? T(130, d.length > 14 ? 9 : 12, d) : ''}
+    ${arrow}
+  </svg>`;
+}
+
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   visible,
   theme,
   report,
   officerData,
   onClose,
+  onReportUpdated,
 }) => {
   const [downloading, setDownloading] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
   const [downloadedName, setDownloadedName] = useState<string | null>(null);
   const [activeReport, setActiveReport] = useState<SignReport | null>(report);
+  const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
   const autoDownloadedRef = useRef(false);
 
   useEffect(() => {
     setActiveReport(report);
-    if (visible && report && !report.qrToken && report.ref) {
+    if (visible && report && report.ref) {
       ApiService.getReportByRef(report.ref).then(fetched => {
-        if (fetched?.qrToken) {
-          setActiveReport(prev => (prev && prev.ref === report.ref ? { ...prev, qrToken: fetched.qrToken } : prev));
+        if (fetched) {
+          setActiveReport(prev =>
+            prev && prev.ref === report.ref
+              ? { ...prev, qrToken: fetched.qrToken ?? prev.qrToken, qrTokenRevoked: fetched.qrTokenRevoked }
+              : prev
+          );
         }
       });
     }
@@ -116,6 +154,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   const handleSavePdf = async (silent = false) => {
     if (downloading) return;
     setDownloading(true);
+    await new Promise<void>(resolve => setTimeout(() => resolve(), 50));
     try {
       const PdfModule = NativeModules.PdfModule;
       const DownloadModule = NativeModules.DownloadModule;
@@ -134,40 +173,60 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       if (isOfficerReport && officerData) {
         jobName = 'i-Sign-Officer-Reports';
         const rows = officerData.reports
-          .map(r => {
-            const condLines = (r.signs || [])
-              .flatMap(s =>
-                (s.conds || []).map(
-                  c =>
-                    `<div>${escHtml(s.type)}: ${escHtml(getRuleText(c))} ${escHtml(c.arrow || '')} | ${escHtml(getDayText(c))} | ${escHtml(getTimeText(c))}</div>`
-                )
+          .map((r, rIdx) => {
+            const rQrSvg = makeQrSvg(buildQrPayload(r), 96);
+            const signBlocks = (r.signs || [])
+              .map(
+                (s, sIdx) => `<div style="margin-top:6px;">
+                  <div style="font-weight:700;font-size:12px;">Sign ${sIdx + 1}: ${escHtml(s.type)}</div>
+                  ${(s.conds || [])
+                    .map(c => {
+                      const parts = [
+                        `${getRuleText(c)}${c.arrow ? ` ${c.arrow}` : ''}`,
+                        getDayText(c),
+                        getTimeText(c),
+                      ].filter(Boolean);
+                      return `<div style="font-size:12px;margin-left:10px;">• ${escHtml(parts.join(' | '))}</div>`;
+                    })
+                    .join('')}
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+                    ${(s.conds || []).map(c => makeSignPlateSvg(c, 56, 84)).join('')}
+                  </div>
+                </div>`
               )
               .join('');
-            return `<div style="border-bottom:1px solid #ddd;padding:10px 0;">
-              <div style="font-weight:700;font-size:13px;">${escHtml(r.ref)} | ${escHtml(r.signCode || r.code)} | ${escHtml((r.submitted || r.created || '').slice(0, 10))}</div>
-              <div style="font-size:12px;color:#444;">${escHtml(r.client)} - ${escHtml(r.street)}, ${escHtml(r.suburb)} (${escHtml(r.side)})</div>
-              <div style="font-size:12px;margin-top:4px;">${condLines}</div>
+            const photosBlock =
+              (r.photos || []).length > 0
+                ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
+                    ${r.photos!.map(uri => `<img src="${escHtml(uri)}" style="width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid #ddd;" />`).join('')}
+                  </div>`
+                : '';
+            return `<div style="border:1px solid #ddd;border-radius:10px;padding:12px;margin-bottom:14px;page-break-inside:avoid;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+                <div style="flex:1;font-size:12px;line-height:1.55;">
+                  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Report ${rIdx + 1}: ${escHtml(r.ref)} | ${escHtml(r.signCode || r.code)}</div>
+                  <div><b>Date:</b> ${escHtml((r.submitted || r.created || '').slice(0, 10))}${r.updated ? ` (updated ${escHtml(r.updated.slice(0, 10))})` : ''}</div>
+                  ${r.officer?.name ? `<div><b>Officer:</b> ${escHtml(r.officer.name)}${r.officer.no ? ` (#${escHtml(r.officer.no)})` : ''}</div>` : ''}
+                  <div><b>Client:</b> ${escHtml(r.client)}</div>
+                  <div><b>Location:</b> ${escHtml(r.street)}, ${escHtml(r.suburb)}${r.address ? ` (${escHtml(r.address)})` : ''}</div>
+                  <div><b>Between:</b> ${escHtml(r.from || '-')} and ${escHtml(r.to || '-')} · <b>Side:</b> ${escHtml(r.side || '-')}</div>
+                  ${r.gps ? `<div><b>GPS:</b> ${escHtml(r.gps)}</div>` : ''}
+                  ${r.notes ? `<div><b>Notes:</b> ${escHtml(r.notes)}</div>` : ''}
+                  ${signBlocks}
+                </div>
+                <div style="flex-shrink:0;">${rQrSvg}</div>
+              </div>
+              ${photosBlock}
             </div>`;
           })
           .join('');
         html = `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:20px;color:#141413;">
-          <div style="background:#D97757;color:#fff;padding:14px 18px;font-size:20px;font-weight:bold;">i-Sign - officer report list</div>
-          <p style="font-size:12px;color:#555;">Filters: from ${escHtml(officerData.filters.fromDate || 'any')} to ${escHtml(officerData.filters.toDate || 'any')}, suburb ${escHtml(officerData.filters.suburb || 'all')}, condition ${escHtml(officerData.filters.condition || 'all')} | ${officerData.reports.length} reports</p>
+          <div style="background:#D97757;color:#fff;padding:14px 18px;font-size:20px;font-weight:bold;border-radius:8px;margin-bottom:10px;">i-Sign - officer report list</div>
+          <p style="font-size:12px;color:#555;margin-bottom:14px;">Filters: from ${escHtml(officerData.filters.fromDate || 'any')} to ${escHtml(officerData.filters.toDate || 'any')}, suburb ${escHtml(officerData.filters.suburb || 'all')}, condition ${escHtml(officerData.filters.condition || 'all')} | ${officerData.reports.length} reports</p>
           ${rows}
         </body></html>`;
-      } else if (report) {
-        jobName = `i-Sign-${report.signCode || report.code || report.ref}`;
-        const qrSvg = makeQrSvg(buildQrPayload(report), 170);
-        const signBlocks = (report.signs || [])
       } else if (activeReport || report) {
-        let targetReport = activeReport || report!;
-        if (!targetReport.qrToken && targetReport.ref) {
-          const fetched = await ApiService.getReportByRef(targetReport.ref);
-          if (fetched?.qrToken) {
-            targetReport = { ...targetReport, qrToken: fetched.qrToken };
-            setActiveReport(targetReport);
-          }
-        }
+        const targetReport = activeReport || report!;
         jobName = `i-Sign-${targetReport.signCode || targetReport.code || targetReport.ref}`;
         const qrSvg = makeQrSvg(buildQrPayload(targetReport), 170);
         const signBlocks = (targetReport.signs || [])
@@ -180,26 +239,20 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                     `<div style="font-size:13px;margin-left:12px;">• ${escHtml(getRuleText(c))} ${escHtml(c.arrow || '')} | ${escHtml(getDayText(c))} | ${escHtml(getTimeText(c))}</div>`
                 )
                 .join('')}
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+                ${(s.conds || []).map(c => makeSignPlateSvg(c, 74, 111)).join('')}
+              </div>
             </div>`
           )
           .join('');
         html = `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:20px;color:#141413;">
           <div style="background:#D97757;color:#fff;padding:16px 20px;font-size:22px;font-weight:bold;">i-Sign - sign report</div>
           <div style="text-align:center;margin:20px 0;">
-            <div style="font-size:28px;font-weight:700;">${escHtml(report.signCode || report.code)}</div>
             <div style="font-size:28px;font-weight:700;">${escHtml(targetReport.signCode || targetReport.code)}</div>
             <div style="margin:12px auto;">${qrSvg}</div>
-            <div style="font-size:14px;color:#555;">Ref: ${escHtml(report.ref)}</div>
             <div style="font-size:14px;color:#555;">Ref: ${escHtml(targetReport.ref)}</div>
           </div>
           <div style="font-size:13px;line-height:1.6;border-top:1px solid #ddd;padding-top:12px;">
-            <div><b>Date:</b> ${escHtml((report.created || report.submitted || '').slice(0, 10))}</div>
-            <div><b>Client:</b> ${escHtml(report.client)}</div>
-            <div><b>Location:</b> ${escHtml(report.street)}, ${escHtml(report.suburb)} ${report.address ? `(${escHtml(report.address)})` : ''}</div>
-            ${report.gps ? `<div><b>GPS:</b> ${escHtml(report.gps)}</div>` : ''}
-            <div><b>Between:</b> ${escHtml(report.from || '-')} and ${escHtml(report.to || '-')}</div>
-            <div><b>Side of street:</b> ${escHtml(report.side)}</div>
-            ${report.notes ? `<div><b>Notes:</b> ${escHtml(report.notes)}</div>` : ''}
             <div><b>Date:</b> ${escHtml((targetReport.created || targetReport.submitted || '').slice(0, 10))}</div>
             <div><b>Client:</b> ${escHtml(targetReport.client)}</div>
             <div><b>Location:</b> ${escHtml(targetReport.street)}, ${escHtml(targetReport.suburb)} ${targetReport.address ? `(${escHtml(targetReport.address)})` : ''}</div>
@@ -209,6 +262,12 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             ${targetReport.notes ? `<div><b>Notes:</b> ${escHtml(targetReport.notes)}</div>` : ''}
           </div>
           ${signBlocks}
+          ${(targetReport.photos || []).length > 0 ? `<div style="margin-top:16px;border-top:1px solid #ddd;padding-top:12px;">
+            <div style="font-weight:700;font-size:14px;margin-bottom:8px;">Attached Photos (${targetReport.photos!.length})</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              ${targetReport.photos!.map(uri => `<img src="${escHtml(uri)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px;border:1px solid #ddd;" />`).join('')}
+            </div>
+          </div>` : ''}
         </body></html>`;
       }
 
@@ -246,18 +305,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   };
 
   useEffect(() => {
-    if (visible && (report || officerData)) {
-      if (!autoDownloadedRef.current) {
-        autoDownloadedRef.current = true;
-        setDownloadedName(null);
-        handleSavePdf(true);
-      }
-    } else {
-      autoDownloadedRef.current = false;
+    if (!visible) {
       setDownloadedName(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, report?.ref]);
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -286,18 +337,20 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right', 'bottom']}>
         {/* Modal Top Bar */}
         <View style={[styles.topBar, { borderBottomColor: theme.line }]}>
-          <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-            <CloseIcon size={16} color={theme.ink} />
-            <Text style={[styles.closeBtnText, { color: theme.ink }]}>Close</Text>
-          </TouchableOpacity>
-          <Text style={[styles.topTitle, { color: theme.ink }]} numberOfLines={1}>
-            {isOfficerReport ? 'Officer PDF' : 'Sign Report PDF'}
+          <CloseButton variant="inline" onPress={onClose} theme={theme} />
+          <Text style={[styles.topTitle, { color: theme.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {isOfficerReport ? 'Officer PDF' : 'Sign Report'}
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <TouchableOpacity onPress={() => handleSavePdf(false)} disabled={downloading} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <TouchableOpacity
+              onPress={() => handleSavePdf(false)}
+              disabled={downloading}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: 6 }}
+            >
               <PdfIcon size={16} color={theme.clayDark} />
               <Text style={[styles.shareBtnText, { color: theme.clayDark }]}>
-                {downloading ? 'Saving…' : 'Download PDF'}
+                {downloading ? 'Downloading…' : 'Download PDF'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={handleShare} style={styles.shareBtn}>
@@ -340,8 +393,9 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                       <Text style={styles.itemHeader}>
                         {r.ref}  |  {r.signCode || r.code}  |  {(r.created || r.submitted || '').slice(0, 10)}
                       </Text>
+                      <Text style={styles.itemSub}>Client: {r.client}</Text>
                       <Text style={styles.itemSub}>
-                        {r.client} - {r.street}, {r.suburb} ({r.side}); between {r.from || '-'} / {r.to || '-'}
+                        Location: {r.street}, {r.suburb} ({r.side}); between {r.from || '-'} / {r.to || '-'}
                       </Text>
                       {r.gps ? <Text style={styles.itemSub}>GPS: {r.gps}</Text> : null}
                       {(r.signs || []).flatMap(s =>
@@ -366,13 +420,33 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
               <View style={styles.pdfBody}>
                 <Text style={styles.singleCode}>{report.signCode || report.code}</Text>
 
-                <View style={styles.singleQrBox}>
-                  <QRCodeView
-                    value={buildQrPayload(report)}
-                    value={buildQrPayload(activeReport || report)}
-                    size={160}
-                  />
-                </View>
+                {(activeReport || report).qrToken && !(activeReport || report).qrTokenRevoked ? (
+                  <View style={styles.singleQrBox}>
+                    <QRCodeView
+                      value={buildQrPayload(activeReport || report)}
+                      size={160}
+                    />
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      alignSelf: 'center',
+                      paddingVertical: 14,
+                      paddingHorizontal: 18,
+                      marginBottom: 10,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderStyle: 'dashed',
+                      borderColor: '#DCD8C9',
+                    }}
+                  >
+                    <Text style={{ color: '#6B6A63', fontSize: 13, textAlign: 'center' }}>
+                      {(activeReport || report).qrTokenRevoked
+                        ? 'QR access is currently revoked.'
+                        : 'QR token not generated yet.'}
+                    </Text>
+                  </View>
+                )}
                 <Text style={styles.singleRef}>{report.ref}</Text>
 
                 <View style={styles.metaSection}>
@@ -406,6 +480,26 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                   <Text style={styles.metaLine}>
                     <Text style={styles.bold}>Photos:</Text> {(report.photos || []).length} attached in app
                   </Text>
+                  {(report.photos || []).length > 0 && (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {(report.photos || []).map((uri, pIdx) => (
+                          <TouchableOpacity key={pIdx} onPress={() => setFullscreenPhoto(uri)} activeOpacity={0.85}>
+                            <Image
+                              source={{ uri }}
+                              style={{
+                                width: 84,
+                                height: 84,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                borderColor: '#E5E3DC',
+                              }}
+                            />
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </ScrollView>
+                  )}
                 </View>
 
                 {(report.signs || []).map((s, idx) => (
@@ -427,11 +521,137 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                     </View>
                   </View>
                 ))}
+
+                {/* QR Access Controls (matching Website Sign Report modal) */}
+                {(() => {
+                  const cur = activeReport || report;
+                  const isActive = Boolean(cur.qrToken && !cur.qrTokenRevoked);
+                  return (
+                    <View
+                      style={{
+                        borderTopWidth: 1,
+                        borderTopColor: '#E5E3DC',
+                        paddingTop: 12,
+                        marginTop: 4,
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                      }}
+                    >
+                      {isActive ? (
+                        <>
+                          <TouchableOpacity
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: '#DCD8C9',
+                              backgroundColor: '#FFFFFF',
+                            }}
+                            onPress={() => Linking.openURL(ApiService.getReportQrUrl(cur))}
+                          >
+                            <Text style={{ color: '#141413', fontSize: 12, fontWeight: '600' }}>
+                              Open Public Report
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: '#DCD8C9',
+                              backgroundColor: '#FFFFFF',
+                            }}
+                            onPress={() => {
+                              const url = ApiService.getReportQrUrl(cur);
+                              Share.share({ message: url, url }).catch(() => {});
+                            }}
+                          >
+                            <Text style={{ color: '#141413', fontSize: 12, fontWeight: '600' }}>
+                              Share QR Link
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            disabled={qrBusy}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: '#DCD8C9',
+                              backgroundColor: '#FFFFFF',
+                            }}
+                            onPress={async () => {
+                              setQrBusy(true);
+                              try {
+                                const res = await ApiService.revokeReportQr(cur.ref, true);
+                                if (res.success) {
+                                  const updated = { ...cur, qrTokenRevoked: true };
+                                  setActiveReport(updated);
+                                  onReportUpdated?.(updated);
+                                  Alert.alert('QR Revoked', `Public QR access revoked for ${cur.ref}.`);
+                                } else {
+                                  Alert.alert('Error', res.message || 'Could not revoke QR.');
+                                }
+                              } finally {
+                                setQrBusy(false);
+                              }
+                            }}
+                          >
+                            <Text style={{ color: '#C8102E', fontSize: 12, fontWeight: '600' }}>
+                              Revoke QR
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <TouchableOpacity
+                          disabled={qrBusy}
+                          style={{
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                            backgroundColor: '#D97757',
+                          }}
+                          onPress={async () => {
+                            setQrBusy(true);
+                            try {
+                              const res = await ApiService.revokeReportQr(cur.ref, false);
+                              if (res.success) {
+                                const updated = {
+                                  ...cur,
+                                  qrToken: res.qrToken || cur.qrToken,
+                                  qrTokenRevoked: false,
+                                };
+                                setActiveReport(updated);
+                                onReportUpdated?.(updated);
+                                Alert.alert('QR Active', `Public QR access active for ${cur.ref}.`);
+                              } else {
+                                Alert.alert('Error', res.message || 'Could not re-issue QR.');
+                              }
+                            } finally {
+                              setQrBusy(false);
+                            }
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>
+                            {cur.qrTokenRevoked ? 'Re-issue QR Token' : 'Generate QR Token'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })()}
               </View>
             ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>
+      <ImageViewerModal
+        uri={fullscreenPhoto}
+        onClose={() => setFullscreenPhoto(null)}
+      />
     </Modal>
   );
 };
@@ -457,7 +677,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   topTitle: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 17,
     fontWeight: '700',
     flex: 1,
@@ -555,9 +775,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 10,
   },
-  plateItem: {
-    marginRight: 4,
-  },
+  plateItem: {},
   officerItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',

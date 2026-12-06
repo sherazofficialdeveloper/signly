@@ -1,4 +1,3 @@
-import React, { useState } from 'react';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -7,11 +6,12 @@ import {
   ScrollView,
   StyleSheet,
   Image,
+  Platform,
 } from 'react-native';
 import { QRCodeView } from '../components/QRCodeView';
-import { buildQrPayload } from './PdfViewerModal';
 import { ApiService } from '../services/api';
 import { ArrowLeftIcon, LogoutIcon, ThemeIcon } from '../components/Icons';
+import { MobileHeader } from '../components/MobileHeader';
 import { ThemeColors } from '../constants/theme';
 import { SignReport } from '../types';
 import { getRuleText, getDayText, getTimeText } from '../components/SignPlate';
@@ -40,7 +40,6 @@ export const SubmittedScreen: React.FC<SubmittedScreenProps> = ({
   const [showJson, setShowJson] = useState(false);
   const [activeReport, setActiveReport] = useState<SignReport>(report);
 
-  const qrPayload = buildQrPayload(report);
   useEffect(() => {
     setActiveReport(report);
     if (!report.qrToken && report.ref) {
@@ -64,36 +63,20 @@ export const SubmittedScreen: React.FC<SubmittedScreenProps> = ({
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.bg }]}
-      contentContainerStyle={styles.scrollContent}
-    >
-      <View style={[styles.header, { borderBottomColor: theme.line }]}>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onBack}
-          accessibilityLabel="Back"
-        >
-          <ArrowLeftIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
-          {report.updated ? 'Report updated' : 'Report submitted'}
-        </Text>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onSignOut}
-          accessibilityLabel="Sign out"
-        >
-          <LogoutIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onToggleTheme}
-          accessibilityLabel="Toggle theme"
-        >
-          <ThemeIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-      </View>
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
+      <MobileHeader
+        sticky
+        theme={theme}
+        left="back"
+        onBack={onBack}
+        title={report.updated ? 'Report updated' : 'Report submitted'}
+        onSignOut={onSignOut}
+        onToggleTheme={onToggleTheme}
+      />
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
+      >
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
         <Text style={[styles.refLabel, { color: theme.mute }]}>Reference no.</Text>
@@ -137,7 +120,6 @@ export const SubmittedScreen: React.FC<SubmittedScreenProps> = ({
         <TouchableOpacity
           style={[styles.btn, { backgroundColor: theme.clay }]}
           activeOpacity={0.85}
-          onPress={() => onOpenPdf(report)}
           onPress={() => onOpenPdf(activeReport)}
         >
           <Text style={[styles.btnText, { color: theme.on }]}>Download QR code PDF</Text>
@@ -186,6 +168,7 @@ export const SubmittedScreen: React.FC<SubmittedScreenProps> = ({
         <Text style={[styles.signOutText, { color: theme.clayDark }]}>Sign out</Text>
       </TouchableOpacity>
     </ScrollView>
+    </View>
   );
 };
 
@@ -211,7 +194,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 20,
     fontWeight: 'bold',
   },
@@ -240,7 +223,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   codeText: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 24,
     fontWeight: 'bold',
     letterSpacing: 1,

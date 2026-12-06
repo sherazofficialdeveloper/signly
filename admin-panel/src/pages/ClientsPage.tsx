@@ -1,26 +1,35 @@
 import React, { useEffect, useState } from 'react';
 import { Api } from '../services/api';
-import { Client } from '../types';
-import { Building2, Plus, Trash2 } from 'lucide-react';
+import { Client, Report } from '../types';
+import suburbsJson from '../constants/suburbsData.json';
+
+const SUBURB_STREETS: Record<string, string[]> = suburbsJson as Record<string, string[]>;
 
 export const ClientsPage: React.FC = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [suburbsList, setSuburbsList] = useState<string[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
   const [name, setName] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
   const [selectedSuburbs, setSelectedSuburbs] = useState<string[]>([]);
+  const [showSuburbPicker, setShowSuburbPicker] = useState(false);
+  const [expandedSuburb, setExpandedSuburb] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadClients();
-    loadSuburbs();
+    loadAll();
   }, []);
 
-  const loadClients = async () => {
+  const loadAll = async () => {
     try {
       setLoading(true);
-      const res = await Api.getClients();
-      if (res.success) setClients(res.data);
+      const [cliRes, subRes, repRes] = await Promise.all([
+        Api.getClients(),
+        Api.getSuburbs(),
+        Api.getReports({ limit: 500 })
+      ]);
+      if (cliRes.success) setClients(cliRes.data || []);
+      if (subRes.success) setSuburbsList(subRes.suburbs || []);
+      if (repRes.success) setReports(repRes.data || []);
     } catch (e) {
       console.error(e);
     } finally {
@@ -28,13 +37,8 @@ export const ClientsPage: React.FC = () => {
     }
   };
 
-  const loadSuburbs = async () => {
-    try {
-      const res = await Api.getSuburbs();
-      if (res.success) setSuburbsList(res.suburbs);
-    } catch (e) {
-      console.error(e);
-    }
+  const toggleSuburb = (sub: string) => {
+    setSelectedSuburbs((prev) => (prev.includes(sub) ? prev.filter((x) => x !== sub) : [...prev, sub]));
   };
 
   const handleCreateClient = async (e: React.FormEvent) => {
@@ -44,14 +48,13 @@ export const ClientsPage: React.FC = () => {
     try {
       await Api.createClient({
         name: name.trim(),
-        suburbs: selectedSuburbs.length > 0 ? selectedSuburbs : suburbsList,
-        contactEmail: contactEmail.trim()
+        suburbs: selectedSuburbs.length > 0 ? selectedSuburbs : suburbsList
       });
 
       setName('');
-      setContactEmail('');
       setSelectedSuburbs([]);
-      loadClients();
+      setShowSuburbPicker(false);
+      loadAll();
     } catch (err: any) {
       alert(err.message || 'Failed to create client');
     }
@@ -61,32 +64,22 @@ export const ClientsPage: React.FC = () => {
     if (!window.confirm(`Delete client "${clientName}"?`)) return;
     try {
       await Api.deleteClient(id || clientName);
-      loadClients();
+      loadAll();
     } catch (err: any) {
       alert(err.message || 'Failed to delete client');
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div className="grid-split-clients">
+      {/* Add client Card (matching Mobile PeopleLeadersScreen) */}
       <div>
-        <h2 style={{ fontSize: '24px' }}>Council Clients &amp; Authorities</h2>
-        <p style={{ color: 'var(--mute)', fontSize: '13px' }}>
-          Manage local governments and road authorities commissioning sign maintenance audits
-        </p>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1.8fr)', gap: '20px' }}>
-        {/* Add Client Form */}
-        <form onSubmit={handleCreateClient} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <Building2 size={18} style={{ color: 'var(--clay)' }} />
-            <h3 style={{ fontSize: '18px' }}>Add Client Authority</h3>
-          </div>
+        <form onSubmit={handleCreateClient} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <h3 style={{ fontSize: '18px', margin: 0 }}>Add client</h3>
 
           <div>
             <label style={{ display: 'block', fontSize: '12px', color: 'var(--mute)', marginBottom: '4px' }}>
-              Client Name
+              Client name
             </label>
             <input
               type="text"
@@ -100,108 +93,154 @@ export const ClientsPage: React.FC = () => {
 
           <div>
             <label style={{ display: 'block', fontSize: '12px', color: 'var(--mute)', marginBottom: '4px' }}>
-              Official Contact Email
+              Suburbs ({selectedSuburbs.length} selected)
             </label>
-            <input
-              type="email"
-              placeholder="signs@geelongcity.vic.gov.au"
-              value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
-              style={{ width: '100%' }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--mute)', marginBottom: '4px' }}>
-              Assigned Suburbs
-            </label>
-            <select
-              multiple
-              value={selectedSuburbs}
-              onChange={(e) => {
-                const opts = Array.from(e.target.selectedOptions, (o) => o.value);
-                setSelectedSuburbs(opts);
+            <button
+              type="button"
+              onClick={() => setShowSuburbPicker((v) => !v)}
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                padding: '9px 12px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--line)',
+                backgroundColor: 'var(--card)',
+                color: selectedSuburbs.length ? 'var(--ink)' : 'var(--mute)',
+                fontSize: '14px'
               }}
-              style={{ width: '100%', height: '110px' }}
             >
-              {suburbsList.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            <div style={{ fontSize: '11px', color: 'var(--mute)', marginTop: '4px' }}>
-              Leave empty to automatically assign all {suburbsList.length} Victorian suburbs.
-            </div>
+              {selectedSuburbs.length ? selectedSuburbs.join(', ') : 'Tap to toggle suburbs'}
+            </button>
+
+            {showSuburbPicker && (
+              <div
+                style={{
+                  marginTop: '6px',
+                  maxHeight: '160px',
+                  overflowY: 'auto',
+                  padding: '8px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--line)',
+                  backgroundColor: 'var(--card-subtle)',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '6px'
+                }}
+              >
+                {suburbsList.map((s) => {
+                  const active = selectedSuburbs.includes(s);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => toggleSuburb(s)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        fontSize: '12px',
+                        border: `1px solid ${active ? 'var(--clay)' : 'var(--line)'}`,
+                        backgroundColor: active ? 'var(--clay)' : 'var(--card)',
+                        color: active ? '#FFFFFF' : 'var(--ink)'
+                      }}
+                    >
+                      {s}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <button type="submit" className="btn btn-sm" style={{ gap: '6px', alignSelf: 'flex-start', marginTop: '4px' }}>
-            <Plus size={15} />
-            <span>Add Client</span>
+          <button type="submit" className="btn" style={{ width: '100%', marginTop: '4px' }}>
+            Save client
           </button>
         </form>
+      </div>
 
-        {/* Clients Directory Table */}
-        <div className="card">
-          <h3 style={{ fontSize: '18px', marginBottom: '14px' }}>Registered Clients</h3>
-
-          <div className="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Client Authority</th>
-                  <th>Suburbs Covered</th>
-                  <th>Total Reports</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: 'var(--mute)' }}>
-                      Loading clients...
-                    </td>
-                  </tr>
-                ) : clients.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: 'var(--mute)' }}>
-                      No clients registered.
-                    </td>
-                  </tr>
-                ) : (
-                  clients.map((c) => (
-                    <tr key={c._id || c.name}>
-                      <td style={{ fontWeight: 600 }}>
-                        {c.name}
-                        {c.contactEmail && (
-                          <div style={{ fontSize: '11px', color: 'var(--mute)', fontWeight: 400 }}>
-                            {c.contactEmail}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className="badge badge-clay">{c.suburbs?.length || 0} suburbs</span>
-                      </td>
-                      <td>
-                        <span className="badge badge-green">{c.reportsCount || 0} reports</span>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          onClick={() => handleDeleteClient(c._id || '', c.name)}
-                          className="btn btn-secondary btn-sm"
-                          style={{ padding: '4px 8px', color: 'var(--red)' }}
-                          title="Delete Client"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+      {/* Client Cards (matching Mobile PeopleLeadersScreen 100%) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+        {loading ? (
+          <div className="card" style={{ textAlign: 'center', padding: '24px', color: 'var(--mute)' }}>
+            Loading clients...
           </div>
-        </div>
+        ) : clients.length === 0 ? (
+          <div className="card" style={{ textAlign: 'center', padding: '24px', color: 'var(--mute)' }}>
+            No clients registered.
+          </div>
+        ) : (
+          clients.map((c) => (
+            <div key={c._id || c.name} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', marginBottom: '2px' }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <h3 style={{ fontSize: '17px', margin: 0, lineHeight: 1.25 }}>{c.name}</h3>
+                  <div style={{ fontSize: '12px', color: 'var(--mute)', marginTop: '2px' }}>
+                    {c.suburbs?.length || 0} suburbs
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteClient(c._id || '', c.name)}
+                  className="btn btn-secondary btn-sm"
+                  style={{ flexShrink: 0 }}
+                >
+                  Remove
+                </button>
+              </div>
+
+              {(c.suburbs || []).slice(0, 15).map((sub) => {
+                const allStreets = SUBURB_STREETS[sub] || [];
+                const doneCount = new Set(reports.filter((r) => r.suburb === sub).map((r) => r.street).filter(Boolean)).size;
+                const key = `${c.name}-${sub}`;
+                const open = expandedSuburb === key;
+                return (
+                  <div key={sub}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSuburb(open ? null : key)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: '2px 0',
+                        textAlign: 'left',
+                        width: '100%',
+                        fontSize: '13px',
+                        color: 'var(--ink)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span style={{ fontWeight: 600 }}>
+                        {open ? '▼ ' : '▶ '}
+                        {sub}
+                      </span>{' '}
+                      <span style={{ color: 'var(--mute)' }}>
+                        · {allStreets.length} streets · {doneCount} reported
+                      </span>
+                    </button>
+                    {open && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px', paddingLeft: '14px' }}>
+                        {allStreets.slice(0, 30).map((st) => (
+                          <span
+                            key={st}
+                            style={{
+                              fontSize: '11px',
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              backgroundColor: 'var(--card-subtle)',
+                              border: '1px solid var(--line)',
+                              color: 'var(--ink)'
+                            }}
+                          >
+                            {st}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

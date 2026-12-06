@@ -20,9 +20,12 @@ import {
 } from 'react-native';
 import Svg, { Line, Polygon, Polyline, Circle, Text as SvgText } from 'react-native-svg';
 import { Logo } from '../components/Logo';
-import { LogoutIcon, ThemeIcon, LocationIcon, ChevronDownIcon } from '../components/Icons';
+import { MobileHeader } from '../components/MobileHeader';
+import { LocationIcon, ChevronDownIcon } from '../components/Icons';
 import { CustomPickerModal } from '../components/CustomPickerModal';
 import { CalendarModal } from '../components/CalendarModal';
+import { ImageViewerModal } from '../components/ImageViewerModal';
+import { PdfViewerModal } from './PdfViewerModal';
 import { ThemeColors } from '../constants/theme';
 import { SUBURB_STREETS, STYPES, RULES, ROAD } from '../constants/data';
 import { ApiService } from '../services/api';
@@ -86,6 +89,14 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [calendarTarget, setCalendarTarget] = useState<'from' | 'to' | null>(null);
+  const [pdfReport, setPdfReport] = useState<SignReport | null>(null);
+  const [leaderPdfData, setLeaderPdfData] = useState<{
+    reports: SignReport[];
+    filters: any;
+  } | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [openingRef, setOpeningRef] = useState<string | null>(null);
+  const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
   const [fClient, setFClient] = useState('');
   const [fOfficer, setFOfficer] = useState('');
   const [fOfficerNo, setFOfficerNo] = useState('');
@@ -133,7 +144,6 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
       setReports(repRes);
       setAreas(arRes);
       setClients(clRes);
-      setOfficers(usrRes);
       setOfficers(usrRes.filter((u) => u.role === 'officer'));
     } catch (err: any) {
       Alert.alert('Load Error', err?.message || 'Could not fetch data from server.');
@@ -157,6 +167,14 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
     }
     return '';
   };
+
+  const recentReports = useMemo(() => {
+    const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+    return reports.filter((r) => {
+      const ts = new Date(r.submitted || r.created || '').getTime();
+      return Number.isFinite(ts) && ts >= cutoff;
+    });
+  }, [reports]);
 
   const filteredReports = useMemo(() => {
     return reports.filter((r) => {
@@ -238,6 +256,8 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
   };
 
   const handleExportCsv = async () => {
+    if (exportingCsv) return;
+    setExportingCsv(true);
     try {
       const csvText = await ApiService.exportReportsCsv({
         fromDate: fromDate || undefined,
@@ -245,7 +265,6 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
         suburb: fSuburb || undefined,
         condition: fRule || undefined,
       });
-      await Share.share({ message: csvText, title: 'i-Sign-reports.csv' });
       const stamp = new Date().toISOString().slice(0, 10);
       const filename = `i-Sign-reports-${stamp}.csv`;
 
@@ -268,6 +287,8 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
       await Share.share({ message: csvText, title: filename });
     } catch (err: any) {
       Alert.alert('Export Failed', err?.message || 'Could not export CSV.');
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -580,12 +601,12 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
           </TouchableOpacity>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: theme.mute }]}>Area (5-digit)</Text>
+          <Text style={[styles.label, { color: theme.mute }]}>Payment Area No</Text>
           <TouchableOpacity
             style={[styles.selectBox, { backgroundColor: theme.in, borderColor: theme.line }]}
             onPress={() =>
               openPicker(
-                'Area',
+                'Payment Area No',
                 ['All areas', ...areas.map((a) => a.code)],
                 fArea || 'All areas',
                 (v) => setFArea(v === 'All areas' ? '' : v)
@@ -612,28 +633,21 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       {/* Sticky Header */}
-      <View style={[styles.hd, { borderBottomColor: theme.line, backgroundColor: theme.bg }]}>
-        <Logo size={36} />
-        <Text style={[styles.hdTitle, { color: theme.ink }]} numberOfLines={1}>
-          i-<Text style={{ color: theme.clay }}>Sign</Text> People Leaders
-        </Text>
-        <TouchableOpacity
-          style={[styles.ib, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onSignOut}
-          accessibilityLabel="Sign out"
-        >
-          <LogoutIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ib, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onToggleTheme}
-          accessibilityLabel="Theme"
-        >
-          <ThemeIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-      </View>
+      <MobileHeader
+        theme={theme}
+        sticky
+        left="logo"
+        logoSize={36}
+        title={
+          <>
+            i-<Text style={{ color: theme.clay }}>Sign</Text> People Leaders
+          </>
+        }
+        onSignOut={onSignOut}
+        onToggleTheme={onToggleTheme}
+      />
 
-      {/* Nav Tabs */}
+      {/* Nav Tabs (sticky below Header) */}
       <View style={{ borderBottomWidth: 1, borderBottomColor: theme.line }}>
         <ScrollView
           horizontal
@@ -686,19 +700,22 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                 <Text style={[styles.heroBrand, { color: theme.ink }]}>
                   i-<Text style={{ color: theme.clay }}>Sign</Text>
                 </Text>
-                <Text style={{ color: theme.mute, fontSize: 13 }}>
-                  Parking &amp; Road Sign Data – back-end management
+                <Text style={{ color: theme.mute, fontSize: 13, textAlign: 'center' }}>
+                  Parking &amp; Road Signs Data – Back-end Management
+                </Text>
+                <Text style={{ color: theme.mute, fontSize: 12, textAlign: 'center', marginTop: 2 }}>
+                  (Last 60 days)
                 </Text>
               </View>
 
               <View style={styles.kpiGrid}>
                 <View style={[styles.kpiCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
-                  <Text style={[styles.kpiVal, { color: theme.clay }]}>{reports.length}</Text>
+                  <Text style={[styles.kpiVal, { color: theme.clay }]}>{recentReports.length}</Text>
                   <Text style={{ color: theme.mute, fontSize: 13 }}>Reports</Text>
                 </View>
                 <View style={[styles.kpiCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
                   <Text style={[styles.kpiVal, { color: theme.clay }]}>
-                    {new Set(reports.map((r) => r.suburb)).size}
+                    {new Set(recentReports.map((r) => r.suburb)).size}
                   </Text>
                   <Text style={{ color: theme.mute, fontSize: 13 }}>Suburbs covered</Text>
                 </View>
@@ -712,14 +729,14 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                 </View>
               </View>
 
-              {renderBreakdown('Reports by suburb', countBy(reports, (r) => r.suburb))}
+              {renderBreakdown('Reports by suburb', countBy(recentReports, (r) => r.suburb))}
               {renderBreakdown(
                 'Reports by officer',
-                countBy(reports, (r) => r.officer?.name || 'Unassigned')
+                countBy(recentReports, (r) => r.officer?.name || 'Unassigned')
               )}
               {renderBreakdown(
                 'Top restrictions',
-                countBy(reports, (r) => r.signs?.flatMap((s) => s.conds.map(getRuleText)) || [])
+                countBy(recentReports, (r) => r.signs?.flatMap((s) => s.conds.map(getRuleText)) || [])
               )}
             </>
           )}
@@ -728,18 +745,58 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
             <>
               {renderFilters()}
               <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
-                <View style={styles.rowBetween}>
+                <View style={[styles.rowBetween, { flexWrap: 'wrap' }]}>
                   <Text style={[styles.cardTitle, { color: theme.ink }]}>
                     Report results – {filteredReports.length} of {reports.length}
                   </Text>
-                  <TouchableOpacity
-                    style={[styles.btnSm, { backgroundColor: theme.clay, borderColor: theme.clay }]}
-                    onPress={handleExportCsv}
-                  >
-                    <Text style={{ color: theme.on, fontSize: 13, fontWeight: '600' }}>
-                      Download CSV
-                    </Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.btnSm, { borderColor: theme.line }]}
+                      disabled={openingRef === '__all__'}
+                      onPress={() => {
+                        if (filteredReports.length === 0) {
+                          Alert.alert('No Reports', 'There are no reports matching the selected filters.');
+                          return;
+                        }
+                        setOpeningRef('__all__');
+                        setPdfReport(null);
+                        setLeaderPdfData({
+                          reports: filteredReports,
+                          filters: {
+                            fromDate,
+                            toDate,
+                            suburb: fSuburb,
+                            condition: fRule,
+                          },
+                        });
+                        setTimeout(() => {
+                          setLeaderPdfData({
+                            reports: filteredReports,
+                            filters: {
+                              fromDate,
+                              toDate,
+                              suburb: fSuburb,
+                              condition: fRule,
+                            },
+                          });
+                          setOpeningRef(null);
+                        }, 20);
+                      }}
+                    >
+                      <Text style={{ color: theme.ink, fontSize: 13, fontWeight: '600' }}>
+                        {openingRef === '__all__' ? 'Opening…' : 'Download PDF'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.btnSm, { backgroundColor: theme.clay, borderColor: theme.clay }]}
+                      disabled={exportingCsv}
+                      onPress={handleExportCsv}
+                    >
+                      <Text style={{ color: theme.on, fontSize: 13, fontWeight: '600' }}>
+                        {exportingCsv ? 'Downloading…' : 'Download CSV'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 {filteredReports.length === 0 ? (
@@ -800,21 +857,95 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                       {r.photos && r.photos.length > 0 && (
                         <ScrollView horizontal style={{ marginTop: 8 }}>
                           {r.photos.map((uri, pIdx) => (
-                            <Image
-                              key={pIdx}
-                              source={{ uri }}
-                              style={{
-                                width: 56,
-                                height: 56,
-                                borderRadius: 8,
-                                marginRight: 6,
-                                borderWidth: 1,
-                                borderColor: theme.line,
-                              }}
-                            />
+                            <TouchableOpacity key={pIdx} onPress={() => setFullscreenPhoto(uri)} activeOpacity={0.85}>
+                              <Image
+                                source={{ uri }}
+                                style={{
+                                  width: 56,
+                                  height: 56,
+                                  borderRadius: 8,
+                                  marginRight: 6,
+                                  borderWidth: 1,
+                                  borderColor: theme.line,
+                                }}
+                              />
+                            </TouchableOpacity>
                           ))}
                         </ScrollView>
                       )}
+
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                        <TouchableOpacity
+                          style={[styles.btnSm, { backgroundColor: theme.clay, borderColor: theme.clay }]}
+                          disabled={openingRef === r.ref}
+                          onPress={() => {
+                            setOpeningRef(r.ref);
+                            setTimeout(() => {
+                              setPdfReport(r);
+                              setOpeningRef(null);
+                            }, 20);
+                          }}
+                        >
+                          <Text style={{ color: theme.on, fontSize: 12, fontWeight: '600' }}>
+                            {openingRef === r.ref ? 'Opening…' : 'QR / PDF'}
+                          </Text>
+                        </TouchableOpacity>
+                        {r.qrToken && !r.qrTokenRevoked ? (
+                          <>
+                            <TouchableOpacity
+                              style={[styles.btnSm, { borderColor: theme.line }]}
+                              onPress={() => Linking.openURL(ApiService.getReportQrUrl(r))}
+                            >
+                              <Text style={{ color: theme.ink, fontSize: 12, fontWeight: '600' }}>
+                                Open QR Page
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.btnSm, { borderColor: theme.line }]}
+                              onPress={async () => {
+                                const res = await ApiService.revokeReportQr(r.ref, true);
+                                if (res.success) {
+                                  setReports(prev =>
+                                    prev.map(x =>
+                                      x.ref === r.ref ? { ...x, qrTokenRevoked: true } : x
+                                    )
+                                  );
+                                  Alert.alert('QR Revoked', `Public QR access revoked for ${r.ref}.`);
+                                } else {
+                                  Alert.alert('Error', res.message || 'Could not revoke QR.');
+                                }
+                              }}
+                            >
+                              <Text style={{ color: theme.clayDark, fontSize: 12, fontWeight: '600' }}>
+                                Revoke QR
+                              </Text>
+                            </TouchableOpacity>
+                          </>
+                        ) : (
+                          <TouchableOpacity
+                            style={[styles.btnSm, { borderColor: theme.line }]}
+                            onPress={async () => {
+                              const res = await ApiService.revokeReportQr(r.ref, false);
+                              if (res.success && res.qrToken) {
+                                setReports(prev =>
+                                  prev.map(x =>
+                                    x.ref === r.ref
+                                      ? { ...x, qrToken: res.qrToken, qrTokenRevoked: false }
+                                      : x
+                                  )
+                                );
+                                Alert.alert('QR Active', `New QR link generated for ${r.ref}.`);
+                              } else {
+                                Alert.alert('Error', res.message || 'Could not generate QR.');
+                              }
+                            }}
+                          >
+                            <Text style={{ color: theme.ink, fontSize: 12, fontWeight: '600' }}>
+                              {r.qrTokenRevoked ? 'Re-issue QR' : 'Generate QR'}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
                   ))
                 )}
@@ -1167,27 +1298,84 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
 
           {tab === 'officers' && (
             <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
-              <Text style={[styles.cardTitle, { color: theme.ink }]}>Officers</Text>
-              <Text style={[styles.mut, { color: theme.mute, marginTop: 4, marginBottom: 10 }]}>
+              <Text style={[styles.cardTitle, { color: theme.ink }]}>
+                Field Officers ({officers.length})
+              </Text>
+              <Text style={[styles.mut, { color: theme.mute, marginTop: 4, marginBottom: 12 }]}>
                 Officer logins are created and managed in Admin Control (bottom of the sign-in page).
               </Text>
 
               {officers.length === 0 ? (
                 <Text style={{ color: theme.mute }}>No officers yet</Text>
               ) : (
-                officers.map((o) => (
-                  <View key={o._id} style={[styles.repItem, { borderTopColor: theme.line }]}>
-                    <View style={styles.rowBetween}>
-                      <Text style={{ color: theme.ink, fontWeight: '600' }}>{o.name}</Text>
-                      <Text style={{ color: theme.clay, fontWeight: '700' }}>
-                        {o.reportsCount ?? reports.filter((r) => r.officer?.no === o.officerNo).length} reports
-                      </Text>
+                officers.map((o) => {
+                  const count = o.reportsCount ?? reports.filter((r) => r.officer?.no === o.officerNo).length;
+                  const isActive = o.isActive !== false;
+                  return (
+                    <View
+                      key={o._id}
+                      style={{
+                        padding: 12,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: theme.line,
+                        backgroundColor: theme.in,
+                        marginBottom: 10,
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        {o.avatar ? (
+                          <Image
+                            source={{ uri: o.avatar }}
+                            style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: theme.line }}
+                          />
+                        ) : (
+                          <View
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 18,
+                              backgroundColor: theme.card,
+                              borderWidth: 1,
+                              borderColor: theme.line,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 14 }}>
+                              {(o.name || 'O').charAt(0).toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: theme.ink, fontWeight: '600', fontSize: 14 }}>
+                            {o.name}{' '}
+                            {o.officerNo ? <Text style={{ color: theme.mute, fontWeight: '400' }}>#{o.officerNo}</Text> : null}
+                          </Text>
+                          <Text style={{ color: theme.mute, fontSize: 12 }} numberOfLines={1}>
+                            {o.email || o.username || '–'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <Text style={{ color: isActive ? '#2B6E4E' : '#C8102E', fontSize: 12, fontWeight: '600' }}>
+                          ● {isActive ? 'Active' : 'Inactive'}
+                        </Text>
+                        <View
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 999,
+                            backgroundColor: '#EBF5F0',
+                          }}
+                        >
+                          <Text style={{ color: '#2B6E4E', fontSize: 12, fontWeight: '600' }}>{count} reports</Text>
+                        </View>
+                      </View>
                     </View>
-                    <Text style={{ color: theme.mute, fontSize: 12 }}>
-                      No. {o.officerNo || '–'} · @{o.username}
-                    </Text>
-                  </View>
-                ))
+                  );
+                })
               )}
             </View>
           )}
@@ -1276,6 +1464,26 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
         }}
         onClose={() => setCalendarTarget(null)}
       />
+
+      <PdfViewerModal
+        visible={pdfReport !== null || leaderPdfData !== null}
+        theme={theme}
+        report={pdfReport}
+        officerData={leaderPdfData}
+        onReportUpdated={(updated) => {
+          setReports((prev) => prev.map((x) => (x.ref === updated.ref ? updated : x)));
+          setPdfReport(updated);
+        }}
+        onClose={() => {
+          setPdfReport(null);
+          setLeaderPdfData(null);
+        }}
+      />
+
+      <ImageViewerModal
+        uri={fullscreenPhoto}
+        onClose={() => setFullscreenPhoto(null)}
+      />
     </View>
   );
 };
@@ -1292,7 +1500,7 @@ const styles = StyleSheet.create({
   },
   hdTitle: {
     flex: 1,
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 19,
     fontWeight: '400',
   },
@@ -1318,7 +1526,12 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  heroBrand: { fontFamily: 'Georgia', fontSize: 38, marginTop: 10 },
+  heroBrand: {
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontSize: 40,
+    fontWeight: '400',
+    marginTop: 10,
+  },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1331,15 +1544,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
   },
-  kpiVal: { fontFamily: 'Georgia', fontSize: 28, fontWeight: '700' },
+  kpiVal: { fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontSize: 28, fontWeight: '700' },
   card: {
     borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     marginBottom: 14,
   },
-  cardTitle: { fontFamily: 'Georgia', fontSize: 18, fontWeight: '700' },
-  subTitle: { fontFamily: 'Georgia', fontSize: 16, fontWeight: '700', marginBottom: 4 },
+  cardTitle: { fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontSize: 18, fontWeight: '700' },
+  subTitle: { fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontSize: 16, fontWeight: '700', marginBottom: 4 },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',

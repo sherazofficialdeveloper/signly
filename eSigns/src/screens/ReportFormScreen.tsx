@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Logo } from '../components/Logo';
+import { MobileHeader } from '../components/MobileHeader';
 import {
   MenuIcon,
   ThemeIcon,
@@ -27,6 +28,7 @@ import {
 import { SignPlate } from '../components/SignPlate';
 import { CustomPickerModal } from '../components/CustomPickerModal';
 import { SearchableDropdown } from '../components/SearchableDropdown';
+import { ImageViewerModal } from '../components/ImageViewerModal';
 import { ThemeColors } from '../constants/theme';
 import {
   SUBURB_STREETS,
@@ -69,10 +71,10 @@ const createEmptyCondition = (signType?: string): Condition => {
     custom: '',
     speed: '60',
     arrow: '',
-    day: 'All days',
+    day: '',
     dayText: '',
     days: [],
-    time: 'All times',
+    time: '',
     timeText: '',
     start: '08:00',
     end: '18:00',
@@ -99,6 +101,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
   const [fromStreet, setFromStreet] = useState('');
   const [toStreet, setToStreet] = useState('');
   const [side, setSide] = useState('');
+  const [paymentAreaNo, setPaymentAreaNo] = useState('');
   const [address, setAddress] = useState('');
   const [gps, setGps] = useState('');
   const [notes, setNotes] = useState('');
@@ -109,6 +112,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiClients, setApiClients] = useState<ClientItem[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
 
   useEffect(() => {
     ApiService.getClients()
@@ -145,6 +149,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
       setFromStreet(editReport.from || '');
       setToStreet(editReport.to || '');
       setSide(editReport.side || '');
+      setPaymentAreaNo(editReport.paymentAreaNo || '');
       setAddress(editReport.address || '');
       setGps(editReport.gps || '');
       setNotes(editReport.notes || '');
@@ -162,6 +167,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
       setFromStreet('');
       setToStreet('');
       setSide('');
+      setPaymentAreaNo('');
       setAddress('');
       setGps('');
       setNotes('');
@@ -496,6 +502,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
       from: fromStreet,
       to: toStreet,
       side,
+      paymentAreaNo: paymentAreaNo.trim(),
       address,
       gps,
       notes,
@@ -504,11 +511,6 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
       photos,
     };
 
-    if (editReport) {
-      await ApiService.updateReport(ref, reportData);
-    } else {
-      await ApiService.saveReport(reportData);
-    }
     const saveRes = editReport
       ? await ApiService.updateReport(ref, reportData)
       : await ApiService.saveReport(reportData);
@@ -528,41 +530,34 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.bg }]}
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-      nestedScrollEnabled
-      scrollEnabled={!dropdownOpen}
-    >
-      {/* Top Header */}
-      <View style={[styles.top, { borderBottomColor: theme.line }]}>
-        <Logo size={34} />
-        <Text style={[styles.title, { color: theme.ink }]}>
-          {editReport ? 'Edit report' : 'New sign report'}
-        </Text>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onOpenReportsList}
-          accessibilityLabel="Submitted Reports"
-        >
-          <MenuIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onSignOut}
-          accessibilityLabel="Sign out"
-        >
-          <LogoutIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
-          onPress={onToggleTheme}
-          accessibilityLabel="Toggle Theme"
-        >
-          <ThemeIcon size={20} color={theme.ink} />
-        </TouchableOpacity>
-      </View>
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
+      <MobileHeader
+        sticky
+        theme={theme}
+        left="logo"
+        logoSize={34}
+        title={editReport ? 'Edit report' : 'New sign report'}
+        rightExtra={
+          <TouchableOpacity
+            style={[styles.ico, { backgroundColor: theme.card, borderColor: theme.line }]}
+            onPress={onOpenReportsList}
+            accessibilityRole="button"
+            accessibilityLabel="Submitted Reports"
+          >
+            <MenuIcon size={20} color={theme.ink} />
+          </TouchableOpacity>
+        }
+        onSignOut={onSignOut}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+        scrollEnabled={!dropdownOpen}
+      >
 
       {/* Main Details Card */}
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
@@ -671,19 +666,40 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
           />
         </View>
 
-        {/* Side of Street */}
-        <Text style={[styles.label, { color: theme.mute }]}>
-          Side of the street <Text style={{ color: theme.clay }}>*</Text>
-        </Text>
-        <TouchableOpacity
-          style={[styles.pickerBtn, { backgroundColor: theme.bg, borderColor: theme.line }]}
-          onPress={() => openPicker('Side of the street', SIDES, side, setSide)}
-        >
-          <Text style={[styles.pickerValue, { color: side ? theme.ink : theme.mute }]}>
-            {side || 'Select side'}
-          </Text>
-          <ChevronDownIcon size={16} color={theme.mute} />
-        </TouchableOpacity>
+        {/* Side of Street & Payment Area No. on same row */}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: theme.mute }]}>
+              Side of the street <Text style={{ color: theme.clay }}>*</Text>
+            </Text>
+            <TouchableOpacity
+              style={[styles.pickerBtn, { backgroundColor: theme.bg, borderColor: theme.line }]}
+              onPress={() => openPicker('Side of the street', SIDES, side, setSide)}
+            >
+              <Text style={[styles.pickerValue, { color: side ? theme.ink : theme.mute }]}>
+                {side || 'Select side'}
+              </Text>
+              <ChevronDownIcon size={16} color={theme.mute} />
+            </TouchableOpacity>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: theme.mute }]}>Payment area no.</Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.bg,
+                  color: theme.ink,
+                  borderColor: theme.line,
+                },
+              ]}
+              placeholder="Optional"
+              placeholderTextColor={theme.mute}
+              value={paymentAreaNo}
+              onChangeText={setPaymentAreaNo}
+            />
+          </View>
+        </View>
 
         {/* Address */}
         <Text style={[styles.label, { color: theme.mute }]}>Address (if known)</Text>
@@ -1073,15 +1089,11 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
                 <Text style={[styles.previewGroupLabel, { color: theme.mute }]}>
                   Sign {sIdx + 1}{s.type ? `: ${s.type}` : ''}
                 </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.platesScroll}
-                >
+                <View style={styles.platesGrid}>
                   {s.conds.map((c, cIdx) => (
                     <SignPlate key={cIdx} condition={c} />
                   ))}
-                </ScrollView>
+                </View>
               </View>
             ))}
             <Text style={[styles.hint, { color: theme.mute }]}>
@@ -1108,6 +1120,9 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
               style={[styles.photoBox, { borderColor: theme.line, backgroundColor: theme.bg }]}
             >
               <Image source={{ uri }} style={styles.photoThumb} />
+              <TouchableOpacity activeOpacity={0.85} onPress={() => setFullscreenPhoto(uri)} style={{ width: '100%', height: '100%' }}>
+                <Image source={{ uri }} style={styles.photoThumb} />
+              </TouchableOpacity>
               <TouchableOpacity style={styles.photoRemoveBtn} onPress={() => removePhoto(idx)}>
                 <Text style={styles.photoRemoveText}>✕</Text>
               </TouchableOpacity>
@@ -1142,6 +1157,8 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
         </Text>
       </TouchableOpacity>
 
+      </ScrollView>
+
       {/* Custom Picker Modal */}
       <CustomPickerModal
         visible={pickerConfig.visible}
@@ -1153,7 +1170,12 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
         onSelect={pickerConfig.onSelect}
         onClose={() => setPickerConfig(prev => ({ ...prev, visible: false }))}
       />
-    </ScrollView>
+
+      <ImageViewerModal
+        uri={fullscreenPhoto}
+        onClose={() => setFullscreenPhoto(null)}
+      />
+    </View>
   );
 };
 
@@ -1178,7 +1200,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   title: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 20,
     fontWeight: '600',
     flex: 1,
@@ -1201,7 +1223,7 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   cardTitle: {
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontSize: 18,
     fontWeight: 'bold',
   },
@@ -1280,7 +1302,6 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
   secTitle: {
-    fontFamily: 'Georgia',
     fontSize: 20,
     fontWeight: 'bold',
   },
@@ -1363,9 +1384,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 6,
   },
-  platesScroll: {
+  platesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
     paddingVertical: 6,
-    paddingRight: 10,
   },
   hint: {
     fontSize: 12,

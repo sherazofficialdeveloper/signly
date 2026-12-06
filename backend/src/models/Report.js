@@ -7,10 +7,10 @@ const conditionSchema = new mongoose.Schema(
     custom: { type: String, default: '' },
     speed: { type: String, default: '' },
     arrow: { type: String, default: 'no' },
-    day: { type: String, default: 'All days' },
+    day: { type: String, default: '' },
     days: { type: [String], default: [] },
     dayText: { type: String, default: '' },
-    time: { type: String, default: 'All times' },
+    time: { type: String, default: '' },
     timeText: { type: String, default: '' },
     start: { type: String, default: '' },
     end: { type: String, default: '' }
@@ -90,6 +90,11 @@ const reportSchema = new mongoose.Schema(
     side: {
       type: String,
       enum: ['North', 'South', 'East', 'West', 'Odd', 'Even', 'Centre', ''],
+      default: ''
+    },
+    paymentAreaNo: {
+      type: String,
+      trim: true,
       default: ''
     },
     address: {

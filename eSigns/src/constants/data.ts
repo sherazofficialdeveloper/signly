@@ -69,8 +69,8 @@ export const ARROW_OPTIONS = [
   { value: '', label: 'No arrow' },
   { value: '←', label: '← Left' },
   { value: '→', label: '→ Right' },
-  { value: '↔', label: '↔ Both' },
-  { value: '→ ←', label: '→ ← Left and right (facing each other)' },
+  { value: '↔', label: '← → Both directions' },
+  { value: '→ ←', label: '→ ← Facing each other' },
 ];
 
 export const DAYS = [

@@ -1,3 +1,23 @@
+import { Platform } from 'react-native';
+
+export const SERIF_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
+
+export const RADIUS = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  pill: 999,
+} as const;
+
+export const SPACING = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+} as const;
+
 export interface ThemeColors {
   bg: string;
   card: string;
@@ -21,7 +41,7 @@ export const LIGHT_THEME: ThemeColors = {
   in: '#FBFAF6',
   ink: '#141413',
   mute: '#6B6A63',
-  line: '#E3E0D3',
+  line: '#DCD8C9',
   clay: '#D97757',
   clayDark: '#C15F3C',
   on: '#FFFFFF',
@@ -34,11 +54,11 @@ export const LIGHT_THEME: ThemeColors = {
 
 export const DARK_THEME: ThemeColors = {
   bg: '#1F1E1D',
-  card: '#2B2A28',
+  card: '#2B2A27',
   in: '#34322E',
   ink: '#F5F4ED',
-  mute: '#B0AEA5',
-  line: '#3E3C38',
+  mute: '#A8A69B',
+  line: '#46433D',
   clay: '#D97757',
   clayDark: '#C15F3C',
   on: '#FFFFFF',

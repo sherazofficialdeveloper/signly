@@ -178,49 +178,17 @@ export const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
             }, 250);
           }}
         >
-          <FlatList
-            data={filtered}
-            keyExtractor={(item, idx) => `${item}-${idx}`}
           <ScrollView
             nestedScrollEnabled
             scrollEnabled
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator
-            initialNumToRender={20}
-            maxToRenderPerBatch={30}
             style={styles.scroll}
-            ListEmptyComponent={
           >
             {filtered.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Text style={[styles.emptyText, { color: theme.mute }]}>{emptyMessage}</Text>
               </View>
-            }
-            renderItem={({ item }) => {
-              const isSel = item === value;
-              return (
-                <TouchableOpacity
-                  style={[
-                    styles.item,
-                    { borderBottomColor: theme.line },
-                    isSel && { backgroundColor: theme.bg },
-                  ]}
-                  onPress={() => handlePick(item)}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.itemText,
-                      { color: isSel ? theme.clayDark : theme.ink },
-                      isSel && styles.itemTextSel,
-                    ]}
-                  >
-                    {item}
-                  </Text>
-                </TouchableOpacity>
-              );
-            }}
-          />
             ) : (
               <>
                 {filtered.slice(0, 100).map((item, idx) => {

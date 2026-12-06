@@ -7,9 +7,11 @@ import {
   FlatList,
   TextInput,
   StyleSheet,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon } from './Icons';
+import { CloseButton } from './CloseButton';
 import { ThemeColors } from '../constants/theme';
 
 export type PickerOption = string | { label: string; value: string };
@@ -58,6 +60,8 @@ export const CustomPickerModal: React.FC<CustomPickerModalProps> = ({
     onClose();
   };
 
+  if (!visible) return null;
+
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={handleClose}>
       <View style={styles.overlay}>
@@ -76,9 +80,7 @@ export const CustomPickerModal: React.FC<CustomPickerModalProps> = ({
             <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
               {title}
             </Text>
-            <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close">
-              <CloseIcon size={20} color={theme.mute} />
-            </TouchableOpacity>
+            <CloseButton variant="icon" onPress={handleClose} theme={theme} />
           </View>
 
           {(searchable || options.length > 6) && (
@@ -179,7 +181,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 18,
     fontWeight: '700',
-    fontFamily: 'Georgia',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   closeBtn: {
     padding: 6,

@@ -64,6 +64,8 @@ export interface Report {
   };
   areaCode?: string | null;
   isDemo?: boolean;
+  qrToken?: string;
+  qrTokenRevoked?: boolean;
 }
 
 export interface Area {

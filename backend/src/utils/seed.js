@@ -69,28 +69,6 @@ const seedInitialData = async () => {
       });
       console.log('[Seed] Default client "City of Greater Geelong" seeded with 60 suburbs.');
     }
-
-    // 3. Migrate legacy records from data/reports.json if MongoDB reports collection is empty
-    const reportCount = await Report.countDocuments();
-    if (reportCount === 0 && fs.existsSync(REPORTS_FILE)) {
-      try {
-        const raw = fs.readFileSync(REPORTS_FILE, 'utf-8');
-        const legacyReports = JSON.parse(raw || '[]');
-        if (Array.isArray(legacyReports) && legacyReports.length > 0) {
-          for (const rep of legacyReports) {
-            if (!rep.ref) continue;
-            await Report.findOneAndUpdate({ ref: rep.ref }, rep, {
-              upsert: true,
-              new: true,
-              setDefaultsOnInsert: true
-            });
-          }
-          console.log(`[Seed] Migrated ${legacyReports.length} existing reports into MongoDB.`);
-        }
-      } catch (err) {
-        console.warn('[Seed] Notice: Could not parse legacy reports file:', err.message);
-      }
-    }
   } catch (error) {
     console.error('[Seed Error] Failed to seed initial database data:', error.message);
   }

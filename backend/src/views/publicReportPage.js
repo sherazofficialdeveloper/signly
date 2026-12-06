@@ -4,12 +4,12 @@ const escHtml = (val) =>
   );
 
 const BRAND_LOGO_SVG = `<svg width="40" height="40" viewBox="0 0 1254 1254" aria-label="i-Sign" style="border-radius:10px;flex-shrink:0;">
-  <rect width="1254" height="1254" rx="236" fill="#DE6D4A"/>
-  <g fill="#F9F8F2">
+  <rect width="1254" height="1254" rx="236" fill="#D97757"/>
+  <g fill="#F5F4ED">
     <ellipse cx="626" cy="506.5" rx="346" ry="337.5"/>
     <path d="M577 820H676V1035C676 1062 654 1084 626.5 1084S577 1062 577 1035Z"/>
   </g>
-  <path fill="#CF5D39" d="M630 284C735 284 802 332 816 365C819 372 820 378 820 385C820 409 800 428 775 428C759 428 746 421 737 410C716 383 680 365 630 365C572 365 529 388 529 420C529 447 555 457 600 464L694 480C783 496 834 529 834 598C834 677 747 739 632 739C537 739 466 700 438 650C432 640 429 632 429 623C429 599 449 579 473 579C492 579 508 589 516 605C533 638 576 660 632 660C692 660 736 635 736 605C736 580 713 570 668 563L575 547C486 531 432 494 432 426C432 346 516 284 630 284Z"/>
+  <path fill="#C15F3C" d="M630 284C735 284 802 332 816 365C819 372 820 378 820 385C820 409 800 428 775 428C759 428 746 421 737 410C716 383 680 365 630 365C572 365 529 388 529 420C529 447 555 457 600 464L694 480C783 496 834 529 834 598C834 677 747 739 632 739C537 739 466 700 438 650C432 640 429 632 429 623C429 599 449 579 473 579C492 579 508 589 516 605C533 638 576 660 632 660C692 660 736 635 736 605C736 580 713 570 668 563L575 547C486 531 432 494 432 426C432 346 516 284 630 284Z"/>
 </svg>`;
 
 const getRuleText = (c) => {
@@ -57,14 +57,17 @@ function renderArrowSvg(arrow, col) {
 function renderSignPlateSvg(cond) {
   const r = getRuleText(cond);
   if (!r) return '';
-  const col = /No Stopping|No Parking|Loading|Bus|Taxi|Speed|Give Way/.test(r)
+  const col = /No Stopping|No Parking|Loading|Bus|Taxi|Speed|Give Way|Permit/.test(r)
     ? '#C8102E'
     : /Disabled/.test(r)
     ? '#0057B8'
     : '#00693E';
-  const sub = /Meter/.test(r) ? 'METER' : '';
-  const base = r.replace(/ Meter$/, '');
-  const words = base.split(' ');
+  const trimmed = r.trim();
+  const isMeter = /\bMeter$/i.test(trimmed);
+  const isTicketSuffix = /\bTicket$/i.test(trimmed) && !/^Ticket$/i.test(trimmed);
+  const sub = isMeter ? 'METER' : isTicketSuffix ? 'TICKET' : '';
+  const base = trimmed.replace(/\s+(Meter|Ticket)$/i, '').trim();
+  const words = base.split(/\s+/);
   const T = (y, size, text) =>
     `<text x="60" y="${y}" font-size="${size}" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="${col}">${escHtml(text)}</text>`;
 
@@ -232,7 +235,7 @@ function renderPublicReportPage(report, photoUrls = []) {
     .topbar { position:sticky; top:0; z-index:20; background:rgba(250,249,245,0.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
     .topbar-inner { max-width:920px; margin:0 auto; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .brand { display:flex; align-items:center; gap:10px; }
-    .brand-title { font-family:Georgia,serif; font-size:21px; font-weight:700; }
+    .brand-title { font-family:Georgia,serif; font-size:22px; font-weight:400; color:var(--ink); }
     .brand-sub { font-size:12px; color:var(--mute); }
     .clay { color:var(--clay); }
     .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:none; border-radius:12px; padding:10px 16px; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; }
@@ -266,7 +269,7 @@ function renderPublicReportPage(report, photoUrls = []) {
     .lightbox { position:fixed; inset:0; background:rgba(0,0,0,0.88); display:none; align-items:center; justify-content:center; padding:20px; z-index:100; }
     .lightbox.open { display:flex; }
     .lightbox img { max-width:100%; max-height:90vh; border-radius:12px; }
-    .lightbox-close { position:absolute; top:16px; right:16px; background:#fff; color:#141413; border:none; width:40px; height:40px; border-radius:50%; font-size:20px; font-weight:700; cursor:pointer; }
+    .lightbox-close { position:absolute; top:20px; right:20px; background:rgba(255,255,255,0.94); color:#141413; border:none; border-radius:999px; padding:8px 16px; font-size:14px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 10px rgba(0,0,0,0.25); }
     @media print {
       @page { size: A4; margin: 14mm; }
       body { background:#fff; }
@@ -354,7 +357,7 @@ function renderPublicReportPage(report, photoUrls = []) {
   </main>
 
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo preview">
-    <button type="button" id="lbClose" class="lightbox-close" aria-label="Close">×</button>
+    <button type="button" id="lbClose" class="lightbox-close" aria-label="Close">✕ Close</button>
     <img id="lbImg" src="" alt="Full-size sign photo" />
   </div>
 
@@ -375,6 +378,9 @@ function renderPublicReportPage(report, photoUrls = []) {
     });
     lb.addEventListener('click', function (e) {
       if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') lb.classList.remove('open');
     });
   </script>
 </body>
