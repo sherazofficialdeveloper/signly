@@ -418,6 +418,23 @@ export const ApiService = {
     return json.data;
   },
 
+  async updateArea(
+    code: string,
+    area: {
+      name?: string;
+      suburbs?: string[];
+      poly?: [number, number][] | null;
+    }
+  ): Promise<AreaItem> {
+    const res = await fetchWithTimeout(`${ENV.API_BASE_URL}/areas/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      body: JSON.stringify(area),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update area');
+    return json.data;
+  },
+
   async deleteArea(code: string): Promise<void> {
     const res = await fetchWithTimeout(`${ENV.API_BASE_URL}/areas/${encodeURIComponent(code)}`, {
       method: 'DELETE',

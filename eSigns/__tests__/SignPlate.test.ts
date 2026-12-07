@@ -58,8 +58,7 @@ describe('1P / TICKET sign rendering and blank defaults', () => {
       { value: '', label: 'No arrow' },
       { value: '←', label: '← Left' },
       { value: '→', label: '→ Right' },
-      { value: '↔', label: '← → Both directions' },
-      { value: '→ ←', label: '→ ← Facing each other' },
+      { value: '↔', label: '↔ Both directions' },
     ]);
   });
 

@@ -11,6 +11,7 @@ interface SignPlateProps {
 export const getRuleText = (c: Condition): string => {
   if (c.rule === 'Custom') return c.custom || 'Custom';
   if (c.rule === 'Speed Limit') return 'Speed Limit ' + (c.speed || '60');
+  if (c.rule === 'Speed Limit') return c.speed ? 'Speed Limit ' + c.speed : 'Speed Limit';
   return c.rule || '';
 };
 
@@ -254,9 +255,9 @@ export const SignPlate: React.FC<SignPlateProps> = ({ condition, scale = 1 }) =>
               {nsx ? 'S' : 'P'}
             </SvgText>
             <Line
-              x1="39"
+              x1="81"
               y1="28"
-              x2="81"
+              x2="39"
               y2="70"
               stroke="#C8102E"
               strokeWidth="5"

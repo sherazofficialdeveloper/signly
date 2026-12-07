@@ -501,7 +501,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         onRequestClose={() => setForgotVisible(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={{ width: '100%', maxHeight: '90%' }}
+          >
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+            >
+              <View style={[styles.modalCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: theme.ink }]}>
                 {forgotStep === 'request'
@@ -652,7 +661,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </TouchableOpacity>
               </>
             )}
-          </View>
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </KeyboardAvoidingView>

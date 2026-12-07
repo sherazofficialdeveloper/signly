@@ -33,7 +33,6 @@ export const BackButton: React.FC<BackButtonProps> = ({
       accessibilityLabel="Back"
       activeOpacity={0.8}
     >
-      <ArrowLeftIcon size={18} color={theme.ink} />
       <ArrowLeftIcon size={20} color={theme.ink} />
     </TouchableOpacity>
   );

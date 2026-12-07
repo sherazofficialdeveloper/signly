@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Api } from '../services/api';
 import { Area, Client, Report, User } from '../types';
 import { DateSelect } from '../components/DateSelect';
+import { CoverageMap } from '../components/CoverageMap';
 
 const ALL_RULES = [
   'No Stopping',
@@ -49,12 +50,11 @@ export const MapPage: React.FC = () => {
   // Drawing & Area form state
   const [isDrawing, setIsDrawing] = useState(false);
   const [points, setPoints] = useState<[number, number][]>([]);
+  const [editingCode, setEditingCode] = useState<string | null>(null);
   const [areaCode, setAreaCode] = useState('');
   const [areaName, setAreaName] = useState('');
   const [selectedSuburbs, setSelectedSuburbs] = useState<string[]>([]);
   const [showSuburbPicker, setShowSuburbPicker] = useState(false);
-
-  const mapSvgRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
     loadAll();
@@ -93,80 +93,47 @@ export const MapPage: React.FC = () => {
       if (officerName && (r.officer?.name || '') !== officerName) return false;
       if (officerNo.trim() && !(r.officer?.no || '').toLowerCase().includes(officerNo.trim().toLowerCase())) return false;
       if (signType && !(r.signs || []).some((s) => s.type === signType)) return false;
-      if (paymentAreaNo && (r.areaCode || '') !== paymentAreaNo) return false;
+      if (paymentAreaNo && (r.paymentAreaNo || r.areaCode || '') !== paymentAreaNo) return false;
       return true;
     });
   }, [reports, fromDate, toDate, clientFilter, suburb, condition, officerName, officerNo, signType, paymentAreaNo]);
 
-  const validGpsReports = filteredReports
-    .map((r) => {
-      if (r.gpsCoords && r.gpsCoords.lat) {
-        return { r, lat: r.gpsCoords.lat, lng: r.gpsCoords.lng };
-      }
-      if (r.gps) {
-        const m = /(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/.exec(r.gps);
-        if (m) return { r, lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
-      }
-      return null;
-    })
-    .filter((x): x is { r: Report; lat: number; lng: number } => x !== null);
+  const validGpsReports = useMemo(() => {
+    return filteredReports
+      .map((r) => {
+        if (r.gpsCoords && r.gpsCoords.lat) {
+          return { r, lat: r.gpsCoords.lat, lng: r.gpsCoords.lng };
+        }
+        if (r.gps) {
+          const m = /(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/.exec(r.gps);
+          if (m) return { r, lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+        }
+        return null;
+      })
+      .filter((x): x is { r: Report; lat: number; lng: number } => x !== null);
+  }, [filteredReports]);
 
-  const W = 800;
-  const H = 420;
+  const handleAddDraftPoint = useCallback((point: [number, number]) => {
+    setPoints((prev) => [...prev, point]);
+  }, []);
 
-  const allCoords: [number, number][] = [
-    ...validGpsReports.map((p) => [p.lat, p.lng] as [number, number]),
-    ...areas.flatMap((a) => a.poly || []),
-    ...points
-  ];
+  const handleEditArea = useCallback((area: Area) => {
+    setEditingCode(area.code);
+    setAreaCode(area.code);
+    setAreaName(area.name || '');
+    setSelectedSuburbs(area.suburbs || []);
+    setPoints(area.poly && area.poly.length >= 3 ? area.poly : []);
+    setIsDrawing(false);
+  }, []);
 
-  const defaultCenter = [-38.1499, 144.3617];
-  let minLat = defaultCenter[0] - 0.05;
-  let maxLat = defaultCenter[0] + 0.05;
-  let minLng = defaultCenter[1] - 0.06;
-  let maxLng = defaultCenter[1] + 0.06;
-
-  if (allCoords.length > 0) {
-    const lats = allCoords.map((c) => c[0]);
-    const lngs = allCoords.map((c) => c[1]);
-    minLat = Math.min(...lats);
-    maxLat = Math.max(...lats);
-    minLng = Math.min(...lngs);
-    maxLng = Math.max(...lngs);
-  }
-
-  const padLat = Math.max(0.005, (maxLat - minLat) * 0.1);
-  const padLng = Math.max(0.005, (maxLng - minLng) * 0.1);
-  minLat -= padLat;
-  maxLat += padLat;
-  minLng -= padLng;
-  maxLng += padLng;
-
-  const avgLat = (minLat + maxLat) / 2;
-  const k = Math.cos((avgLat * Math.PI) / 180);
-  const scale = Math.min(W / ((maxLng - minLng) * k), H / (maxLat - minLat));
-  const ox = (W - (maxLng - minLng) * k * scale) / 2;
-  const oy = (H - (maxLat - minLat) * scale) / 2;
-
-  const project = (lat: number, lng: number): [number, number] => {
-    const x = ox + (lng - minLng) * k * scale;
-    const y = H - oy - (lat - minLat) * scale;
-    return [x, y];
-  };
-
-  const unproject = (x: number, y: number): [number, number] => {
-    const lng = (x - ox) / (k * scale) + minLng;
-    const lat = (H - oy - y) / scale + minLat;
-    return [lat, lng];
-  };
-
-  const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!isDrawing) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * W;
-    const y = ((e.clientY - rect.top) / rect.height) * H;
-    const [lat, lng] = unproject(x, y);
-    setPoints((prev) => [...prev, [lat, lng]]);
+  const resetAreaForm = () => {
+    setEditingCode(null);
+    setIsDrawing(false);
+    setPoints([]);
+    setAreaCode('');
+    setAreaName('');
+    setSelectedSuburbs([]);
+    setShowSuburbPicker(false);
   };
 
   const generateRandom5Digit = () => {
@@ -183,26 +150,31 @@ export const MapPage: React.FC = () => {
 
   const handleSaveArea = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{5}$/.test(areaCode.trim())) {
+    const trimmedCode = areaCode.trim();
+    if (!/^\d{5}$/.test(trimmedCode)) {
       alert('Area code must be exactly 5 digits');
       return;
     }
 
-    try {
-      await Api.createArea({
-        code: areaCode.trim(),
-        name: areaName.trim() || `Area ${areaCode.trim()}`,
-        suburbs: selectedSuburbs,
-        poly: points.length >= 3 ? points : null
-      });
+    const payload = {
+      name: areaName.trim() || `Area ${trimmedCode}`,
+      suburbs: selectedSuburbs,
+      poly: points.length >= 3 ? points : null
+    };
 
-      alert(`Area ${areaCode} saved successfully!`);
-      setIsDrawing(false);
-      setPoints([]);
-      setAreaCode('');
-      setAreaName('');
-      setSelectedSuburbs([]);
-      setShowSuburbPicker(false);
+    try {
+      if (editingCode) {
+        await Api.updateArea(editingCode, payload);
+        alert(`Area ${editingCode} updated successfully!`);
+      } else {
+        await Api.createArea({
+          code: trimmedCode,
+          ...payload
+        });
+        alert(`Area ${trimmedCode} saved successfully!`);
+      }
+
+      resetAreaForm();
       loadAll();
     } catch (err: any) {
       alert(err.message || 'Failed to save area');
@@ -213,6 +185,9 @@ export const MapPage: React.FC = () => {
     if (!window.confirm(`Delete area ${code}?`)) return;
     try {
       await Api.deleteArea(code);
+      if (editingCode === code) {
+        resetAreaForm();
+      }
       loadAll();
     } catch (err: any) {
       alert(err.message || 'Failed to delete area');
@@ -372,83 +347,45 @@ export const MapPage: React.FC = () => {
 
           {isDrawing && (
             <div style={{ color: 'var(--clay)', fontWeight: 600, fontSize: '12px' }}>
-              Click map to place polygon vertices ({points.length} points)
+              Click street map to place polygon vertices ({points.length} points{points.length < 3 ? ' — need at least 3' : ''})
             </div>
           )}
 
-          <svg
-            ref={mapSvgRef}
-            viewBox={`0 0 ${W} ${H}`}
-            onClick={handleMapClick}
-            style={{
-              width: '100%',
-              height: 'auto',
-              display: 'block',
-              backgroundColor: 'var(--card-subtle)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--line)',
-              cursor: isDrawing ? 'crosshair' : 'default'
-            }}
-          >
-            <defs>
-              <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
-                <path d="M 60 0 L 0 0 0 60" fill="none" stroke="var(--line)" strokeWidth="0.6" strokeDasharray="3 3" />
-              </pattern>
-            </defs>
-            <rect width={W} height={H} fill="url(#grid)" />
+          <CoverageMap
+            areas={areas}
+            gpsPoints={validGpsReports}
+            isDrawing={isDrawing}
+            draftPoints={points}
+            editingCode={editingCode}
+            onAddDraftPoint={handleAddDraftPoint}
+            onChangeDraftPoints={setPoints}
+            onSelectArea={handleEditArea}
+          />
 
-            {areas.map((area) => {
-              if (!area.poly || area.poly.length < 3) return null;
-              const polyPoints = area.poly.map((p) => project(p[0], p[1]).join(',')).join(' ');
-              return (
-                <polygon
-                  key={area.code}
-                  points={polyPoints}
-                  fill="var(--clay)"
-                  fillOpacity="0.14"
-                  stroke="var(--clay)"
-                  strokeWidth="2"
-                />
-              );
-            })}
-
-            {points.length > 0 && (
-              <polyline
-                points={points.map((p) => project(p[0], p[1]).join(',')).join(' ')}
-                fill="none"
-                stroke="var(--red)"
-                strokeWidth="2.5"
-                strokeDasharray="4 2"
-              />
-            )}
-            {points.map((p, idx) => {
-              const [px, py] = project(p[0], p[1]);
-              return <circle key={idx} cx={px} cy={py} r="4" fill="var(--red)" />;
-            })}
-
-            {validGpsReports.map(({ r, lat, lng }) => {
-              const [px, py] = project(lat, lng);
-              return (
-                <g key={r.ref}>
-                  <circle cx={px} cy={py} r="14" fill="var(--clay)" fillOpacity="0.22" />
-                  <circle cx={px} cy={py} r="3.5" fill="var(--clay)" />
-                </g>
-              );
-            })}
-          </svg>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               type="button"
-              onClick={() => setIsDrawing(!isDrawing)}
+              onClick={() => setIsDrawing((d) => !d)}
               className={`btn btn-sm ${isDrawing ? 'btn-danger' : 'btn-secondary'}`}
             >
-              {isDrawing ? 'Stop drawing' : 'Draw new area'}
+              {isDrawing ? 'Stop drawing' : points.length >= 3 ? 'Redraw / add points' : 'Draw new area'}
             </button>
-            {isDrawing && points.length > 0 && (
-              <button type="button" onClick={() => setPoints((p) => p.slice(0, -1))} className="btn btn-secondary btn-sm">
-                Undo point
-              </button>
+            {points.length > 0 && (
+              <>
+                <button type="button" onClick={() => setPoints((p) => p.slice(0, -1))} className="btn btn-secondary btn-sm">
+                  Undo point
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPoints([]);
+                    setIsDrawing(false);
+                  }}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Clear polygon
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -456,11 +393,20 @@ export const MapPage: React.FC = () => {
         {/* Add / edit area + Area coverage */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
           <form onSubmit={handleSaveArea} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <h3 style={{ fontSize: '18px', margin: 0 }}>Add / edit area</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+              <h3 style={{ fontSize: '18px', margin: 0 }}>
+                {editingCode ? `Edit area ${editingCode}` : 'Add / edit area'}
+              </h3>
+              {editingCode && (
+                <button type="button" onClick={resetAreaForm} className="btn btn-secondary btn-sm">
+                  Cancel edit
+                </button>
+              )}
+            </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--mute)', marginBottom: '4px' }}>
-                5-digit area number
+                5-digit Payment area number
               </label>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
@@ -468,18 +414,21 @@ export const MapPage: React.FC = () => {
                   maxLength={5}
                   placeholder="e.g. 10001"
                   value={areaCode}
+                  disabled={Boolean(editingCode)}
                   onChange={(e) => setAreaCode(e.target.value.replace(/\D/g, ''))}
                   required
                   style={{ flex: 1, minWidth: 0, width: '100%' }}
                 />
-                <button
-                  type="button"
-                  onClick={generateRandom5Digit}
-                  className="btn btn-secondary btn-sm"
-                  style={{ flexShrink: 0 }}
-                >
-                  Auto
-                </button>
+                {!editingCode && (
+                  <button
+                    type="button"
+                    onClick={generateRandom5Digit}
+                    className="btn btn-secondary btn-sm"
+                    style={{ flexShrink: 0 }}
+                  >
+                    Auto
+                  </button>
+                )}
               </div>
             </div>
 
@@ -556,7 +505,7 @@ export const MapPage: React.FC = () => {
             </div>
 
             <button type="submit" className="btn" style={{ width: '100%' }}>
-              Save area
+              {editingCode ? 'Update area' : 'Save area'}
             </button>
           </form>
 
@@ -591,14 +540,25 @@ export const MapPage: React.FC = () => {
                         {c.doneStreets} / {c.totalStreets} streets · {c.percentage}%
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteArea(c.code)}
-                      className="btn btn-secondary btn-sm"
-                      style={{ flexShrink: 0 }}
-                    >
-                      Remove
-                    </button>
+                    <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const match = areas.find((a) => a.code === c.code);
+                          if (match) handleEditArea(match);
+                        }}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteArea(c.code)}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

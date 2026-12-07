@@ -18,12 +18,14 @@ import {
 import { Logo } from '../components/Logo';
 import { MobileHeader } from '../components/MobileHeader';
 import {
+  ArrowDirectionIcon,
   MenuIcon,
   ThemeIcon,
   LogoutIcon,
   LocationIcon,
   RefreshIcon,
   ChevronDownIcon,
+  parseArrowOptionLabel,
 } from '../components/Icons';
 import { SignPlate } from '../components/SignPlate';
 import { CustomPickerModal } from '../components/CustomPickerModal';
@@ -64,12 +66,11 @@ const generateRandomId = (length: number): string => {
   return res;
 };
 
-const createEmptyCondition = (signType?: string): Condition => {
-  const rules = getRulesForSignType(signType || STYPES[0]);
+const createEmptyCondition = (_signType?: string): Condition => {
   return {
-    rule: rules[0] || '1P',
+    rule: '',
     custom: '',
-    speed: '60',
+    speed: '',
     arrow: '',
     day: '',
     dayText: '',
@@ -229,8 +230,8 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
       const copy = [...prev];
       const validRules = getRulesForSignType(val);
       const newConds = copy[index].conds.map(c => {
-        if (!validRules.includes(c.rule)) {
-          return { ...c, rule: validRules[0] };
+        if (c.rule && !validRules.includes(c.rule)) {
+          return { ...c, rule: '' };
         }
         return c;
       });
@@ -639,7 +640,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
           <Text style={[styles.label, { color: theme.mute }]}>Between street (from)</Text>
           <SearchableDropdown
             value={fromStreet}
-            options={streetList}
+            options={['Dead End', ...streetList.filter(st => st !== 'Dead End')]}
             placeholder={suburb ? 'Type to search street…' : 'Select suburb first'}
             emptyMessage="No streets available for this suburb"
             theme={theme}
@@ -655,7 +656,7 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
           <Text style={[styles.label, { color: theme.mute }]}>Between street (to)</Text>
           <SearchableDropdown
             value={toStreet}
-            options={streetList}
+            options={['Dead End', ...streetList.filter(st => st !== 'Dead End')]}
             placeholder={suburb ? 'Type to search street…' : 'Select suburb first'}
             emptyMessage="No streets available for this suburb"
             theme={theme}
@@ -864,13 +865,13 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
                     <TouchableOpacity
                       style={[styles.pickerBtn, { backgroundColor: theme.bg, borderColor: theme.line }]}
                       onPress={() =>
-                        openPicker('Speed (km/h)', SPEEDS, cond.speed || '60', val =>
+                        openPicker('Speed (km/h)', SPEEDS, cond.speed || '', val =>
                           updateCondition(sIdx, cIdx, 'speed', val)
                         )
                       }
                     >
-                      <Text style={[styles.pickerValue, { color: theme.ink }]}>
-                        {cond.speed || '60'} km/h
+                      <Text style={[styles.pickerValue, { color: cond.speed ? theme.ink : theme.mute }]}>
+                        {cond.speed ? `${cond.speed} km/h` : 'Select speed'}
                       </Text>
                       <ChevronDownIcon size={16} color={theme.mute} />
                     </TouchableOpacity>
@@ -914,9 +915,23 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
                     )
                   }
                 >
-                  <Text style={[styles.pickerValue, { color: theme.ink }]}>
-                    {ARROW_OPTIONS.find(a => a.value === cond.arrow)?.label || 'No arrow'}
-                  </Text>
+                  {(() => {
+                    const arrowLabel = ARROW_OPTIONS.find(a => a.value === cond.arrow)?.label || 'No arrow';
+                    const parsed = parseArrowOptionLabel(arrowLabel);
+                    if (parsed) {
+                      return (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                          <ArrowDirectionIcon direction={parsed.direction} color={theme.ink} size={20} />
+                          <Text style={[styles.pickerValue, { color: theme.ink }]}>{parsed.text}</Text>
+                        </View>
+                      );
+                    }
+                    return (
+                      <Text style={[styles.pickerValue, { color: theme.ink }]}>
+                        {arrowLabel}
+                      </Text>
+                    );
+                  })()}
                   <ChevronDownIcon size={16} color={theme.mute} />
                 </TouchableOpacity>
 
@@ -1091,7 +1106,11 @@ export const ReportFormScreen: React.FC<ReportFormScreenProps> = ({
                 </Text>
                 <View style={styles.platesGrid}>
                   {s.conds.map((c, cIdx) => (
-                    <SignPlate key={cIdx} condition={c} />
+                    <SignPlate
+                      key={cIdx}
+                      condition={c}
+                      scale={s.conds.length >= 3 ? 0.72 : 1}
+                    />
                   ))}
                 </View>
               </View>

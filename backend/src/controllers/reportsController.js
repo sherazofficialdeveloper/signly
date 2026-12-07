@@ -671,7 +671,7 @@ const getDashboardStats = async (req, res, next) => {
       },
       breakdowns: {
         bySuburb: suburbBreakdown,
-
+        byOfficer: officerBreakdown,
         byRestriction: restrictionBreakdown
       }
     });

@@ -12,15 +12,13 @@ import {
   Share,
   Linking,
   Image,
-  LayoutChangeEvent,
-  GestureResponderEvent,
   NativeModules,
   PermissionsAndroid,
   Platform,
 } from 'react-native';
-import Svg, { Line, Polygon, Polyline, Circle, Text as SvgText } from 'react-native-svg';
 import { Logo } from '../components/Logo';
 import { MobileHeader } from '../components/MobileHeader';
+import { MobileCoverageMap, MobileGpsPoint } from '../components/MobileCoverageMap';
 import { LocationIcon, ChevronDownIcon } from '../components/Icons';
 import { CustomPickerModal } from '../components/CustomPickerModal';
 import { CalendarModal } from '../components/CalendarModal';
@@ -117,7 +115,8 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
   // Map & Areas state
   const [drawMode, setDrawMode] = useState(false);
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
-  const [mapLayout, setMapLayout] = useState({ width: 360, height: 260 });
+  const [editingAreaCode, setEditingAreaCode] = useState<string | null>(null);
+  const [isDraggingMapHandle, setIsDraggingMapHandle] = useState(false);
   const [areaCode, setAreaCode] = useState('');
   const [areaName, setAreaName] = useState('');
   const [areaSuburbs, setAreaSuburbs] = useState<string[]>([]);
@@ -292,51 +291,31 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
     }
   };
 
-  // Map projection
-  const mapProj = useMemo(() => {
-    const W = 800;
-    const H = 420;
-    const pts = filteredReports
-      .map((r) => ({ r, g: parseGps(r.gps) }))
-      .filter((x): x is { r: SignReport; g: [number, number] } => x.g !== null);
-    const all: [number, number][] = [
-      ...pts.map((x) => x.g),
-      ...areas.flatMap((a) => a.poly || []),
-      ...drawPts,
-    ];
-    if (!all.length) return null;
+  const validGpsPoints = useMemo<MobileGpsPoint[]>(() => {
+    return filteredReports
+      .map((r) => {
+        const g = parseGps(r.gps);
+        return g ? { r, lat: g[0], lng: g[1] } : null;
+      })
+      .filter((x): x is MobileGpsPoint => x !== null);
+  }, [filteredReports]);
 
-    let a = Math.min(...all.map((p) => p[0]));
-    let b = Math.max(...all.map((p) => p[0]));
-    let c = Math.min(...all.map((p) => p[1]));
-    let d = Math.max(...all.map((p) => p[1]));
-    const pa = Math.max(0.004, (b - a) * 0.1);
-    const pc = Math.max(0.004, (d - c) * 0.1);
-    a -= pa;
-    b += pa;
-    c -= pc;
-    d += pc;
+  const handleEditAreaMobile = (area: AreaItem) => {
+    setEditingAreaCode(area.code);
+    setAreaCode(area.code);
+    setAreaName(area.name || '');
+    setAreaSuburbs(area.suburbs || []);
+    setDrawPts(area.poly && area.poly.length >= 3 ? area.poly : []);
+    setDrawMode(false);
+  };
 
-    const k = Math.cos((((a + b) / 2) * Math.PI) / 180);
-    const sc = Math.min(W / ((d - c) * k), H / (b - a));
-    const ox = (W - (d - c) * k * sc) / 2;
-    const oy = (H - (b - a) * sc) / 2;
-    const P = (g: [number, number]): [number, number] => [
-      ox + (g[1] - c) * k * sc,
-      H - oy - (g[0] - a) * sc,
-    ];
-
-    return { W, H, a, c, k, sc, ox, oy, pts, P };
-  }, [filteredReports, areas, drawPts]);
-
-  const handleMapPress = (e: GestureResponderEvent) => {
-    if (!drawMode || !mapProj) return;
-    const { locationX, locationY } = e.nativeEvent;
-    const x = (locationX / Math.max(1, mapLayout.width)) * 800;
-    const y = (locationY / Math.max(1, mapLayout.height)) * 420;
-    const lat = mapProj.a + (mapProj.H - mapProj.oy - y) / mapProj.sc;
-    const lng = mapProj.c + (x - mapProj.ox) / (mapProj.k * mapProj.sc);
-    setDrawPts((prev) => [...prev, [lat, lng]]);
+  const handleResetAreaFormMobile = () => {
+    setEditingAreaCode(null);
+    setAreaCode('');
+    setAreaName('');
+    setAreaSuburbs([]);
+    setDrawPts([]);
+    setDrawMode(false);
   };
 
   const handleGenAreaCode = () => {
@@ -359,19 +338,22 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
     }
     setBusy(true);
     try {
-      await ApiService.createArea({
-        code,
-        name: areaName.trim(),
+      const payload = {
+        name: areaName.trim() || `Area ${code}`,
         suburbs: areaSuburbs,
         poly: drawPts.length > 2 ? drawPts : null,
-      });
-      setAreaCode('');
-      setAreaName('');
-      setAreaSuburbs([]);
-      setDrawPts([]);
-      setDrawMode(false);
+      };
+      if (editingAreaCode) {
+        await ApiService.updateArea(editingAreaCode, payload);
+      } else {
+        await ApiService.createArea({
+          code,
+          ...payload,
+        });
+      }
+      handleResetAreaFormMobile();
       await loadAll();
-      Alert.alert('Saved', `Area ${code} saved.`);
+      Alert.alert('Saved', editingAreaCode ? `Area ${code} updated.` : `Area ${code} saved.`);
     } catch (err: any) {
       Alert.alert('Save Failed', err?.message || 'Could not save area.');
     } finally {
@@ -692,7 +674,11 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
           <Text style={{ color: theme.mute, marginTop: 10 }}>Loading live data…</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={!isDraggingMapHandle}
+        >
           {tab === 'home' && (
             <>
               <View style={{ alignItems: 'center', paddingVertical: 16 }}>
@@ -964,102 +950,18 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                   </Text>
                 </View>
 
-                <View
-                  onLayout={(e: LayoutChangeEvent) =>
-                    setMapLayout({
-                      width: e.nativeEvent.layout.width,
-                      height: e.nativeEvent.layout.height,
-                    })
-                  }
-                  onStartShouldSetResponder={() => drawMode}
-                  onResponderRelease={handleMapPress}
-                  style={[styles.mapBox, { borderColor: theme.line, backgroundColor: theme.in }]}
-                >
-                  {!mapProj ? (
-                    <Text style={{ color: theme.mute, textAlign: 'center', padding: 24 }}>
-                      No GPS points yet – submit reports with GPS or draw an area
-                    </Text>
-                  ) : (
-                    <Svg width="100%" height={240} viewBox="0 0 800 420">
-                      {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-                        <Line
-                          key={`vx${i}`}
-                          x1={i * 100}
-                          x2={i * 100}
-                          y1={0}
-                          y2={420}
-                          stroke={theme.line}
-                          strokeWidth={1}
-                        />
-                      ))}
-                      {[1, 2, 3].map((i) => (
-                        <Line
-                          key={`hy${i}`}
-                          y1={i * 105}
-                          y2={i * 105}
-                          x1={0}
-                          x2={800}
-                          stroke={theme.line}
-                          strokeWidth={1}
-                        />
-                      ))}
-                      {areas.map((ar) => {
-                        if (!ar.poly || ar.poly.length < 3) return null;
-                        const q = ar.poly.map(mapProj.P);
-                        return (
-                          <React.Fragment key={ar.code}>
-                            <Polygon
-                              points={q.map((p) => p.join(',')).join(' ')}
-                              fill={theme.clay}
-                              fillOpacity={0.14}
-                              stroke={theme.clayDark}
-                              strokeWidth={2}
-                            />
-                            <SvgText
-                              x={q[0][0]}
-                              y={q[0][1] - 6}
-                              fill={theme.clayDark}
-                              fontWeight="bold"
-                              fontSize="16"
-                            >
-                              {ar.code}
-                            </SvgText>
-                          </React.Fragment>
-                        );
-                      })}
-                      {mapProj.pts.map((x, idx) => {
-                        const [px, py] = mapProj.P(x.g);
-                        return (
-                          <React.Fragment key={idx}>
-                            <Circle
-                              cx={px}
-                              cy={py}
-                              r={Math.max(8, (50 * mapProj.sc) / 111000)}
-                              fill={theme.clay}
-                              fillOpacity={0.2}
-                            />
-                            <Circle cx={px} cy={py} r={5} fill={theme.clayDark} />
-                          </React.Fragment>
-                        );
-                      })}
-                      {drawPts.length > 0 && (
-                        <>
-                          <Polyline
-                            points={drawPts.map(mapProj.P).map((p) => p.join(',')).join(' ')}
-                            fill="none"
-                            stroke="#C8102E"
-                            strokeWidth={2.5}
-                            strokeDasharray="6,4"
-                          />
-                          {drawPts.map((pt, idx) => {
-                            const [px, py] = mapProj.P(pt);
-                            return <Circle key={idx} cx={px} cy={py} r={6} fill="#C8102E" />;
-                          })}
-                        </>
-                      )}
-                    </Svg>
-                  )}
-                </View>
+                <MobileCoverageMap
+                  theme={theme}
+                  areas={areas}
+                  gpsPoints={validGpsPoints}
+                  isDrawing={drawMode}
+                  draftPoints={drawPts}
+                  editingCode={editingAreaCode}
+                  onAddDraftPoint={(pt) => setDrawPts((prev) => [...prev, pt])}
+                  onChangeDraftPoints={setDrawPts}
+                  onSelectArea={handleEditAreaMobile}
+                  onInteractionChange={setIsDraggingMapHandle}
+                />
 
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                   <TouchableOpacity
@@ -1076,7 +978,7 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                       {drawMode ? 'Tap map to add corners…' : 'Draw new area'}
                     </Text>
                   </TouchableOpacity>
-                  {drawMode && (
+                  {(drawMode || drawPts.length > 0) && (
                     <>
                       <TouchableOpacity
                         style={[styles.btnSm, { borderColor: theme.line }]}
@@ -1091,7 +993,7 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                           setDrawPts([]);
                         }}
                       >
-                        <Text style={{ color: theme.ink, fontSize: 13 }}>Cancel</Text>
+                        <Text style={{ color: theme.ink, fontSize: 13 }}>Clear</Text>
                       </TouchableOpacity>
                     </>
                   )}
@@ -1100,9 +1002,22 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
 
               {/* Add / Save Area Card */}
               <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
-                <Text style={[styles.cardTitle, { color: theme.ink }]}>
-                  {drawMode ? 'Save drawn area' : 'Add / edit area'}
-                </Text>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.cardTitle, { color: theme.ink }]}>
+                    {editingAreaCode
+                      ? `Edit area ${editingAreaCode}`
+                      : drawMode
+                      ? 'Save drawn area'
+                      : 'Add / edit area'}
+                  </Text>
+                  {editingAreaCode && (
+                    <TouchableOpacity onPress={handleResetAreaFormMobile}>
+                      <Text style={{ color: theme.clayDark, fontSize: 13, fontWeight: '600' }}>
+                        Cancel edit
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
 
                 <Text style={[styles.label, { color: theme.mute }]}>5-digit area number</Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1180,11 +1095,18 @@ export const PeopleLeadersScreen: React.FC<PeopleLeadersScreenProps> = ({
                           <Text style={{ fontWeight: '700', color: theme.ink }}>
                             {a.code} {a.name ? `– ${a.name}` : ''}
                           </Text>
-                          <TouchableOpacity onPress={() => handleDeleteArea(a.code)}>
-                            <Text style={{ color: theme.clayDark, fontSize: 13, fontWeight: '600' }}>
-                              Delete
-                            </Text>
-                          </TouchableOpacity>
+                          <View style={{ flexDirection: 'row', gap: 12 }}>
+                            <TouchableOpacity onPress={() => handleEditAreaMobile(a)}>
+                              <Text style={{ color: theme.clay, fontSize: 13, fontWeight: '600' }}>
+                                Edit
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => handleDeleteArea(a.code)}>
+                              <Text style={{ color: theme.clayDark, fontSize: 13, fontWeight: '600' }}>
+                                Delete
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
                         </View>
                         <Text style={{ color: theme.mute, fontSize: 12, marginTop: 2 }}>
                           {(a.suburbs || []).join(', ') || 'Polygon area'}

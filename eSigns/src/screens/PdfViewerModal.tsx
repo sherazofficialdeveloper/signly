@@ -95,6 +95,7 @@ function makeSignPlateSvg(c: Condition, width = 76, height = 114): string {
     body = `<g transform="translate(38,10)"><rect width="44" height="44" rx="5" fill="#0057B8"/><g fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="8" r="3.4" fill="#fff" stroke="none"/><path d="M17 14V25H28L32 35H37"/><path d="M17 19H26"/><path d="M24.1 20.9A10 10 0 1 0 25.2 33.7"/></g></g>` + T(70, 11, 'DISABLED') + T(84, 11, 'PARKING');
   } else if (r === 'No Parking' || isNoStop) {
     body = `<circle cx="60" cy="49" r="30" fill="#fff" stroke="#C8102E" stroke-width="6"/><text x="60" y="63" font-size="40" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="#000">${isNoStop ? 'S' : 'P'}</text><line x1="39" y1="28" x2="81" y2="70" stroke="#C8102E" stroke-width="5"/>`;
+    body = `<circle cx="60" cy="49" r="30" fill="#fff" stroke="#C8102E" stroke-width="6"/><text x="60" y="63" font-size="40" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="#000">${isNoStop ? 'S' : 'P'}</text><line x1="81" y1="28" x2="39" y2="70" stroke="#C8102E" stroke-width="5"/>`;
   } else if (words.length === 1) {
     const fs = base.length > 8 ? 16 : base.length > 4 ? 24 : 38;
     body = T(58, fs, base.toUpperCase());
@@ -220,7 +221,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             </div>`;
           })
           .join('');
-        html = `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:20px;color:#141413;">
+        html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>@page{size:A4;margin:12mm;}*{box-sizing:border-box;}body{font-family:Arial,sans-serif;padding:16px;margin:0;color:#141413;width:100%;max-width:760px;overflow-wrap:anywhere;word-break:break-word;}</style></head><body>
           <div style="background:#D97757;color:#fff;padding:14px 18px;font-size:20px;font-weight:bold;border-radius:8px;margin-bottom:10px;">i-Sign - officer report list</div>
           <p style="font-size:12px;color:#555;margin-bottom:14px;">Filters: from ${escHtml(officerData.filters.fromDate || 'any')} to ${escHtml(officerData.filters.toDate || 'any')}, suburb ${escHtml(officerData.filters.suburb || 'all')}, condition ${escHtml(officerData.filters.condition || 'all')} | ${officerData.reports.length} reports</p>
           ${rows}
@@ -245,7 +246,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             </div>`
           )
           .join('');
-        html = `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:20px;color:#141413;">
+        html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>@page{size:A4;margin:12mm;}*{box-sizing:border-box;}body{font-family:Arial,sans-serif;padding:16px;margin:0;color:#141413;width:100%;max-width:760px;overflow-wrap:anywhere;word-break:break-word;}</style></head><body>
           <div style="background:#D97757;color:#fff;padding:16px 20px;font-size:22px;font-weight:bold;">i-Sign - sign report</div>
           <div style="text-align:center;margin:20px 0;">
             <div style="font-size:28px;font-weight:700;">${escHtml(targetReport.signCode || targetReport.code)}</div>

@@ -214,3 +214,60 @@ export const EyeOffIcon: React.FC<IconProps> = ({ size = 18, color = '#6B6A63' }
   </Svg>
 );
 
+export type ArrowDirectionValue = '←' | '→' | '↔' | '→ ←';
+
+export const parseArrowOptionLabel = (
+  label: string
+): { direction: ArrowDirectionValue; text: string } | null => {
+  if (label.startsWith('→ ← ')) return { direction: '→ ←', text: label.slice(4) };
+  if (label.startsWith('← → ')) return { direction: '↔', text: label.slice(4) };
+  if (label.startsWith('↔ ')) return { direction: '↔', text: label.slice(2) };
+  if (label.startsWith('← ')) return { direction: '←', text: label.slice(2) };
+  if (label.startsWith('→ ')) return { direction: '→', text: label.slice(2) };
+  return null;
+};
+
+export const ArrowDirectionIcon: React.FC<{
+  direction: string;
+  color?: string;
+  size?: number;
+}> = ({ direction, color = '#141413', size = 20 }) => {
+  const height = Math.round(size * 0.72);
+  if (direction === '←') {
+    return (
+      <Svg width={size} height={height} viewBox="0 0 24 16" fill="none">
+        <Line x1="21" y1="8" x2="3" y2="8" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        <Polyline points="9 3 3 8 9 13" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    );
+  }
+  if (direction === '→') {
+    return (
+      <Svg width={size} height={height} viewBox="0 0 24 16" fill="none">
+        <Line x1="3" y1="8" x2="21" y2="8" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        <Polyline points="15 3 21 8 15 13" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    );
+  }
+  if (direction === '↔' || direction === '← →') {
+    return (
+      <Svg width={size + 2} height={height} viewBox="0 0 26 16" fill="none">
+        <Line x1="3" y1="8" x2="23" y2="8" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        <Polyline points="8 3 3 8 8 13" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <Polyline points="18 3 23 8 18 13" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    );
+  }
+  if (direction === '→ ←') {
+    return (
+      <Svg width={size + 4} height={height} viewBox="0 0 28 16" fill="none">
+        <Line x1="2" y1="8" x2="12" y2="8" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        <Polyline points="8 4 12 8 8 12" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <Line x1="26" y1="8" x2="16" y2="8" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        <Polyline points="20 4 16 8 20 12" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    );
+  }
+  return null;
+};
+

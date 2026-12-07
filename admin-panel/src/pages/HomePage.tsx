@@ -24,17 +24,32 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab }) => {
       if (res.success) {
         setStats(res.stats);
         setBySuburb(res.breakdowns.bySuburb || []);
-        setByOfficer(res.breakdowns.byOfficer || []);
-        if (res.breakdowns.byRestriction && res.breakdowns.byRestriction.length > 0) {
-          setByRestriction(res.breakdowns.byRestriction);
-        } else if (res.stats.totalReports > 0) {
+        const serverByOfficer = res.breakdowns.byOfficer || [];
+        const serverByRestriction = res.breakdowns.byRestriction || [];
+
+        if (serverByOfficer.length > 0) {
+          setByOfficer(serverByOfficer);
+        }
+        if (serverByRestriction.length > 0) {
+          setByRestriction(serverByRestriction);
+        }
+
+        if (
+          res.stats.totalReports > 0 &&
+          (serverByOfficer.length === 0 || serverByRestriction.length === 0)
+        ) {
           const reportsRes = await Api.getReports({});
           if (reportsRes.success && Array.isArray(reportsRes.data)) {
             const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
-            const counts: Record<string, number> = {};
+            const officerCounts: Record<string, number> = {};
+            const restrictionCounts: Record<string, number> = {};
             reportsRes.data.forEach((r) => {
               const dt = new Date(r.submitted || r.created || '').getTime();
               if (!isNaN(dt) && dt < cutoff) return;
+
+              const offName = r.officer?.name || 'Unassigned';
+              officerCounts[offName] = (officerCounts[offName] || 0) + 1;
+
               r.signs?.forEach((s: any) =>
                 s.conds?.forEach((c: any) => {
                   if (!c?.rule) return;
@@ -44,18 +59,29 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab }) => {
                       : c.rule === 'Speed Limit'
                         ? `Speed Limit ${c.speed || '60'}`
                         : c.rule;
-                  counts[label] = (counts[label] || 0) + 1;
+                  restrictionCounts[label] = (restrictionCounts[label] || 0) + 1;
                 })
               );
             });
-            setByRestriction(
-              Object.entries(counts)
-                .map(([name, count]) => ({ name, count }))
-                .sort((a, b) => b.count - a.count)
-                .slice(0, 12)
-            );
+            if (serverByOfficer.length === 0) {
+              setByOfficer(
+                Object.entries(officerCounts)
+                  .map(([name, count]) => ({ name, count }))
+                  .sort((a, b) => b.count - a.count)
+                  .slice(0, 12)
+              );
+            }
+            if (serverByRestriction.length === 0) {
+              setByRestriction(
+                Object.entries(restrictionCounts)
+                  .map(([name, count]) => ({ name, count }))
+                  .sort((a, b) => b.count - a.count)
+                  .slice(0, 12)
+              );
+            }
           }
-        } else {
+        } else if (res.stats.totalReports === 0) {
+          setByOfficer([]);
           setByRestriction([]);
         }
       }

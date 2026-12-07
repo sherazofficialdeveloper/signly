@@ -355,7 +355,6 @@ export const ReportsListScreen: React.FC<ReportsListScreenProps> = ({
                   }}
                 >
                   <PdfIcon size={15} color={theme.ink} />
-                  <Text style={[styles.actionBtnText, { color: theme.ink }]}>PDF</Text>
                   <Text style={[styles.actionBtnText, { color: theme.ink }]}>
                     {openingRef === r.ref ? 'Opening…' : 'PDF'}
                   </Text>

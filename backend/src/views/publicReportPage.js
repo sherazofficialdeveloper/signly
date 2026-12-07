@@ -101,7 +101,7 @@ function renderSignPlateSvg(cond) {
   } else if (r === 'No Parking' || isNoStop) {
     body = `<circle cx="60" cy="49" r="30" fill="#fff" stroke="#C8102E" stroke-width="6"/>
       <text x="60" y="63" font-size="40" text-anchor="middle" font-weight="bold" font-family="Arial,Helvetica,sans-serif" fill="#000">${isNoStop ? 'S' : 'P'}</text>
-      <line x1="39" y1="28" x2="81" y2="70" stroke="#C8102E" stroke-width="5"/>`;
+      <line x1="81" y1="28" x2="39" y2="70" stroke="#C8102E" stroke-width="5"/>`;
   } else if (words.length === 1) {
     const fs = base.length > 8 ? 16 : base.length > 4 ? 24 : 38;
     body = T(58, fs, base.toUpperCase());

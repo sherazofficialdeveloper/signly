@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CloseIcon } from './Icons';
+import { ArrowDirectionIcon, CloseIcon, parseArrowOptionLabel } from './Icons';
 import { CloseButton } from './CloseButton';
 import { ThemeColors } from '../constants/theme';
 
@@ -114,6 +114,8 @@ export const CustomPickerModal: React.FC<CustomPickerModalProps> = ({
               const optVal = getOptValue(item);
               const optLabel = getOptLabel(item);
               const isSelected = optVal === selectedValue;
+              const parsedArrow = parseArrowOptionLabel(optLabel);
+              const textColor = isSelected ? theme.clayDark : theme.ink;
               return (
                 <TouchableOpacity
                   style={[
@@ -127,16 +129,32 @@ export const CustomPickerModal: React.FC<CustomPickerModalProps> = ({
                     onClose();
                   }}
                 >
-                  <Text
-                    style={[
-                      styles.optionText,
-                      isSelected
-                        ? [styles.selectedOptionText, { color: theme.clayDark }]
-                        : [styles.unselectedOptionText, { color: theme.ink }],
-                    ]}
-                  >
-                    {optLabel}
-                  </Text>
+                  {parsedArrow ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                      <ArrowDirectionIcon direction={parsedArrow.direction} color={textColor} size={22} />
+                      <Text
+                        style={[
+                          styles.optionText,
+                          isSelected
+                            ? [styles.selectedOptionText, { color: theme.clayDark }]
+                            : [styles.unselectedOptionText, { color: theme.ink }],
+                        ]}
+                      >
+                        {parsedArrow.text}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text
+                      style={[
+                        styles.optionText,
+                        isSelected
+                          ? [styles.selectedOptionText, { color: theme.clayDark }]
+                          : [styles.unselectedOptionText, { color: theme.ink }],
+                      ]}
+                    >
+                      {optLabel}
+                    </Text>
+                  )}
                   {isSelected && <Text style={[styles.checkMark, { color: theme.clay }]}>✓</Text>}
                 </TouchableOpacity>
               );
